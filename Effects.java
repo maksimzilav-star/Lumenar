@@ -320,7 +320,7 @@ public final class Effects {
             SoundEvent s = style == 0 ? SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER
                     : style == 1 ? SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST
                     : SoundEvents.ENTITY_PLAYER_LEVELUP;
-            mc.getSoundManager().play(PositionedSoundInstance.master(s, 1.0f, 0.8f));
+           mc.getSoundManager().play(PositionedSoundInstance.master(s, 1.0f));
         }
     }
 }
