@@ -24,7 +24,7 @@ sourceSets {
     main {
         java {
             srcDirs = ['.']
-            include 'Aurora.java', 'Draw.java', 'HudRenderer.java', 'LumenarClient.java', 'LumenarConfig.java', 'LumenarScreen.java'
+            include '*.java'
         }
         resources {
             srcDirs = []

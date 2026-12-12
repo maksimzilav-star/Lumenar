@@ -9,17 +9,25 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public final class LumenarConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static LumenarConfig instance = new LumenarConfig();
 
-    public boolean watermark = true;
-    public boolean fps = true;
-    public boolean ping = true;
-    public boolean coords = true;
-    public boolean cps = true;
-    public boolean keystrokes = true;
+    public static final class Waypoint {
+        public String name = "WP";
+        public String dim = "minecraft:overworld";
+        public double x, y, z;
+        public Waypoint() {}
+    }
+
+    /** "Module" -> enabled (0/1), "Module.Setting" -> value. */
+    public Map<String, Float> values = new HashMap<>();
+    public List<Waypoint> waypoints = new ArrayList<>();
 
     public static LumenarConfig get() {
         return instance;
@@ -31,13 +39,14 @@ public final class LumenarConfig {
 
     public static void load() {
         Path p = path();
-        if (!Files.exists(p)) {
-            save();
-            return;
-        }
+        if (!Files.exists(p)) return;
         try (Reader r = Files.newBufferedReader(p)) {
             LumenarConfig loaded = GSON.fromJson(r, LumenarConfig.class);
-            if (loaded != null) instance = loaded;
+            if (loaded != null) {
+                if (loaded.values == null) loaded.values = new HashMap<>();
+                if (loaded.waypoints == null) loaded.waypoints = new ArrayList<>();
+                instance = loaded;
+            }
         } catch (Exception e) {
             System.err.println("[Lumenar] Failed to read config, using defaults: " + e);
         }
