@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -320,7 +319,7 @@ public final class Effects {
             SoundEvent s = style == 0 ? SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER
                     : style == 1 ? SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST
                     : SoundEvents.ENTITY_PLAYER_LEVELUP;
-           mc.getSoundManager().play(PositionedSoundInstance.master(s, 1.0f));
+            mc.player.playSound(s, 1.0f, 0.8f);
         }
     }
 }
