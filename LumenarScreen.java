@@ -3,7 +3,6 @@ package dev.lumenar.gui;
 import dev.lumenar.config.LumenarConfig;
 import dev.lumenar.render.Aurora;
 import dev.lumenar.render.Draw;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -35,19 +34,32 @@ public class LumenarScreen extends Screen {
         int x = width / 2 - BTN_W / 2;
         int y = panelY + 42;
 
-        addDrawableChild(new ToggleButton(x, y, "Watermark", () -> cfg.watermark, () -> cfg.watermark = !cfg.watermark));
+        addToggle(x, y, "Watermark", () -> cfg.watermark, () -> cfg.watermark = !cfg.watermark);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "FPS", () -> cfg.fps, () -> cfg.fps = !cfg.fps));
+        addToggle(x, y, "FPS", () -> cfg.fps, () -> cfg.fps = !cfg.fps);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "Ping", () -> cfg.ping, () -> cfg.ping = !cfg.ping));
+        addToggle(x, y, "Ping", () -> cfg.ping, () -> cfg.ping = !cfg.ping);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "Coordinates", () -> cfg.coords, () -> cfg.coords = !cfg.coords));
+        addToggle(x, y, "Coordinates", () -> cfg.coords, () -> cfg.coords = !cfg.coords);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "CPS", () -> cfg.cps, () -> cfg.cps = !cfg.cps));
+        addToggle(x, y, "CPS", () -> cfg.cps, () -> cfg.cps = !cfg.cps);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "Keystrokes", () -> cfg.keystrokes, () -> cfg.keystrokes = !cfg.keystrokes));
+        addToggle(x, y, "Keystrokes", () -> cfg.keystrokes, () -> cfg.keystrokes = !cfg.keystrokes);
         y += BTN_H + GAP;
-        addDrawableChild(new ToggleButton(x, y, "Done", null, this::close));
+        addToggle(x, y, "Done", null, this::close);
+    }
+
+    private void addToggle(int x, int y, String name, BooleanSupplier state, Runnable action) {
+        ButtonWidget button = ButtonWidget.builder(label(name, state), b -> {
+            action.run();
+            b.setMessage(label(name, state));
+        }).dimensions(x, y, BTN_W, BTN_H).build();
+        addDrawableChild(button);
+    }
+
+    private static Text label(String name, BooleanSupplier state) {
+        if (state == null) return Text.literal(name);
+        return Text.literal(name + ": " + (state.getAsBoolean() ? "ON" : "OFF"));
     }
 
     @Override
@@ -75,37 +87,5 @@ public class LumenarScreen extends Screen {
     @Override
     public boolean shouldPause() {
         return false;
-    }
-
-    /** Flat aurora-styled toggle button. */
-    private static final class ToggleButton extends ButtonWidget {
-        private final String name;
-        private final BooleanSupplier state;
-
-        ToggleButton(int x, int y, String name, BooleanSupplier state, Runnable action) {
-            super(x, y, BTN_W, BTN_H, Text.literal(name), b -> action.run(), DEFAULT_NARRATION_SUPPLIER);
-            this.name = name;
-            this.state = state;
-        }
-
-        @Override
-        protected void renderWidget(DrawContext c, int mouseX, int mouseY, float delta) {
-            boolean on = state != null && state.getAsBoolean();
-            float t = Aurora.time();
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-
-            c.fill(x, y, x + w, y + h, isHovered() ? 0xD0182444 : 0xC0101A30);
-            if (on) {
-                c.fillGradient(x, y, x + 3, y + h, Aurora.at(t, 255), Aurora.at(t + 0.3f, 255));
-            } else {
-                c.fill(x, y, x + 3, y + h, 0xFF3A4766);
-            }
-
-            String label = state == null ? name : name + (on ? "  ON" : "  OFF");
-            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-            int tw = tr.getWidth(label);
-            c.drawText(tr, label, x + (w - tw) / 2, y + (h - 8) / 2,
-                    on ? Aurora.at(t + 0.1f, 255) : Aurora.TEXT, true);
-        }
     }
 }
