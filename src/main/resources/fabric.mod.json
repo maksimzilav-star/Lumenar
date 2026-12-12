@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenar",
+  "version": "${version}",
+  "name": "Lumenar",
+  "description": "Visual client with aurora-inspired HUD.",
+  "authors": ["Lumenar Team"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.lumenar.LumenarClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
