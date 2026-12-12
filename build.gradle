@@ -20,7 +20,26 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+sourceSets {
+    main {
+        java {
+            srcDirs = ['.']
+            include 'Aurora.java', 'Draw.java', 'HudRenderer.java', 'LumenarClient.java', 'LumenarConfig.java', 'LumenarScreen.java'
+        }
+        resources {
+            srcDirs = []
+        }
+    }
+}
+
 processResources {
+    from('.') {
+        include 'fabric.mod.json'
+    }
+    from('.') {
+        include 'en_us.json', 'ru_ru.json'
+        into 'assets/lumenar/lang'
+    }
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") {
         expand "version": inputs.properties.version
