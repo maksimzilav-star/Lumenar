@@ -18,41 +18,51 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.ActionResult;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** World-side visual logic: kill effect, glow, fullbright, trails, rings, hat... */
+/** World-side logic: tracking, kill effect, glow, fullbright, no-render, trails... */
 public final class Effects {
     private Effects() {}
 
     public static final class Popup {
         public final float amount;
         public final long time;
+        public final double x, y, z;
 
-        Popup(float amount, long time) {
+        Popup(float amount, long time, double x, double y, double z) {
             this.amount = amount;
             this.time = time;
+            this.x = x;
+            this.y = y;
+            this.z = z;
         }
     }
 
     public static final List<Popup> POPUPS = new ArrayList<>();
+    public static final List<double[]> RINGS = new ArrayList<>();   // x, y, z, startMs
+    public static final List<double[]> TRAIL = new ArrayList<>();   // x, y, z, ms
     public static float shownHealth = -1f;
+
+    private static final Map<Integer, double[]> TRACK = new HashMap<>();
+    private static long tickMs = System.currentTimeMillis();
 
     private static Entity target;
     private static long targetTime;
     private static float lastHealth;
     private static double lx, ly, lz;
     private static boolean killDone = true;
-    private static float ringAngle;
-    private static final List<double[]> RINGS = new ArrayList<>();
     private static boolean wasOnGround = true;
     private static boolean fbApplied;
     private static boolean deathMarked;
     private static final Set<Integer> GLOWING = new HashSet<>();
-    private static int tickCount;
+
+    private static boolean tiltSaved, fovSaved;
+    private static double savedTilt, savedFov;
 
     public static void init() {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
@@ -70,7 +80,27 @@ public final class Effects {
         ClientTickEvents.END_CLIENT_TICK.register(Effects::tick);
     }
 
-    /** Current enemy for the target card: last attacked, or what you aim at. */
+    // ------------------------------------------------------------ helpers for rendering
+
+    public static double frac() {
+        return Math.max(0.0, Math.min(1.0, (System.currentTimeMillis() - tickMs) / 50.0));
+    }
+
+    /** Smoothly interpolated entity position between ticks. */
+    public static void lerp(Entity e, double[] out) {
+        double[] a = TRACK.get(e.getId());
+        if (a == null) {
+            out[0] = e.getX();
+            out[1] = e.getY();
+            out[2] = e.getZ();
+            return;
+        }
+        double f = frac();
+        out[0] = a[0] + (a[3] - a[0]) * f;
+        out[1] = a[1] + (a[4] - a[1]) * f;
+        out[2] = a[2] + (a[5] - a[2]) * f;
+    }
+
     public static LivingEntity currentTarget(MinecraftClient mc) {
         long now = System.currentTimeMillis();
         if (!killDone && target instanceof LivingEntity le && le.isAlive() && now - targetTime < 8000) {
@@ -99,11 +129,41 @@ public final class Effects {
         mc.particleManager.addParticle(e, x, y, z, vx, vy, vz);
     }
 
-    private static ParticleEffect particleFor(int i) {
-        if (i == 1) return ParticleTypes.END_ROD;
-        if (i == 2) return ParticleTypes.SOUL_FIRE_FLAME;
-        return ParticleTypes.SNOWFLAKE;
+    // ------------------------------------------------------------ no render options
+
+    private static void applyNoRender(MinecraftClient mc, boolean on) {
+        Modules.Mod nr = Modules.get("NoRender");
+        boolean tilt = on && nr.bool("No hurt cam");
+        boolean fov = on && nr.bool("No FOV effects");
+
+        if (tilt) {
+            if (!tiltSaved) {
+                savedTilt = mc.options.getDamageTiltStrength().getValue();
+                tiltSaved = true;
+            }
+            mc.options.getDamageTiltStrength().setValue(0.0);
+        } else if (tiltSaved) {
+            mc.options.getDamageTiltStrength().setValue(savedTilt);
+            tiltSaved = false;
+        }
+
+        if (fov) {
+            if (!fovSaved) {
+                savedFov = mc.options.getFovEffectScale().getValue();
+                fovSaved = true;
+            }
+            mc.options.getFovEffectScale().setValue(0.0);
+        } else if (fovSaved) {
+            mc.options.getFovEffectScale().setValue(savedFov);
+            fovSaved = false;
+        }
     }
+
+    public static void restore(MinecraftClient mc) {
+        applyNoRender(mc, false);
+    }
+
+    // ------------------------------------------------------------ tick
 
     private static void tick(MinecraftClient mc) {
         ClientPlayerEntity p = mc.player;
@@ -114,14 +174,35 @@ public final class Effects {
             target = null;
             GLOWING.clear();
             RINGS.clear();
+            TRAIL.clear();
+            TRACK.clear();
             fbApplied = false;
             deathMarked = false;
             return;
         }
 
-        tickCount++;
         long now = System.currentTimeMillis();
         ThreadLocalRandom r = ThreadLocalRandom.current();
+
+        // ---- smooth position tracking for overlays
+        Set<Integer> seen = new HashSet<>();
+        for (Entity e : w.getEntities()) {
+            int id = e.getId();
+            seen.add(id);
+            double[] a = TRACK.get(id);
+            if (a == null) {
+                TRACK.put(id, new double[]{e.getX(), e.getY(), e.getZ(), e.getX(), e.getY(), e.getZ()});
+            } else {
+                a[0] = a[3];
+                a[1] = a[4];
+                a[2] = a[5];
+                a[3] = e.getX();
+                a[4] = e.getY();
+                a[5] = e.getZ();
+            }
+        }
+        TRACK.keySet().retainAll(seen);
+        tickMs = now;
 
         // ---- target tracking (kill effect + damage indicators)
         if (!killDone && target instanceof LivingEntity le) {
@@ -141,10 +222,10 @@ public final class Effects {
         }
         if (target != null && now - targetTime > 10000) target = null;
 
-        // ---- ESP / glow
+        // ---- ESP glow outline (optional)
         Set<Integer> glowNow = new HashSet<>();
         Modules.Mod esp = Modules.get("ESP");
-        if (esp.enabled) {
+        if (esp.enabled && esp.bool("Outline glow")) {
             double range = esp.num("Range");
             double r2 = range * range;
             for (Entity e : w.getEntities()) {
@@ -165,7 +246,7 @@ public final class Effects {
         GLOWING.clear();
         GLOWING.addAll(glowNow);
 
-        // ---- Fullbright (client-side night vision)
+        // ---- Fullbright
         if (Modules.on("Fullbright")) {
             StatusEffectInstance cur = p.getStatusEffect(StatusEffects.NIGHT_VISION);
             if (cur == null || cur.getDuration() < 400) {
@@ -179,80 +260,31 @@ public final class Effects {
 
         // ---- NoRender
         Modules.Mod nr = Modules.get("NoRender");
-        if (nr.enabled && nr.bool("No hurt cam")) {
-            p.hurtTime = 0;
-        }
+        applyNoRender(mc, nr.enabled);
+        if (nr.enabled && nr.bool("No hurt cam")) p.hurtTime = 0;
 
         // ---- Trails
         Modules.Mod tr = Modules.get("Trails");
         double vx = p.getVelocity().x;
         double vz = p.getVelocity().z;
-        if (tr.enabled && vx * vx + vz * vz > 0.003) {
-            int n = (int) tr.num("Density");
-            ParticleEffect pe = particleFor(tr.idx("Particle"));
-            for (int i = 0; i < n; i++) {
-                spawn(mc, pe, p.getX() + (r.nextDouble() - 0.5) * 0.4, p.getY() + 0.1,
-                        p.getZ() + (r.nextDouble() - 0.5) * 0.4, 0, 0.01, 0);
+        if (tr.enabled) {
+            if (vx * vx + vz * vz > 0.0008) {
+                TRAIL.add(new double[]{p.getX(), p.getY(), p.getZ(), now});
             }
+            long maxAge = (long) (tr.num("Length") * 50);
+            TRAIL.removeIf(t -> now - (long) t[3] > maxAge);
+        } else {
+            TRAIL.clear();
         }
 
         // ---- JumpCircles
         Modules.Mod jc = Modules.get("JumpCircles");
         boolean ground = p.isOnGround();
         if (jc.enabled && wasOnGround && !ground && p.getVelocity().y > 0.1) {
-            RINGS.add(new double[]{p.getX(), p.getY() + 0.05, p.getZ(), 0});
+            RINGS.add(new double[]{p.getX(), p.getY() + 0.03, p.getZ(), now});
         }
         wasOnGround = ground;
-        Iterator<double[]> it = RINGS.iterator();
-        while (it.hasNext()) {
-            double[] g = it.next();
-            g[3] += 1;
-            double radius = g[3] / 12.0 * jc.num("Radius");
-            ParticleEffect pe = particleFor(jc.idx("Particle"));
-            int pts = 24;
-            for (int i = 0; i < pts; i++) {
-                double a = i * Math.PI * 2 / pts;
-                spawn(mc, pe, g[0] + Math.cos(a) * radius, g[1], g[2] + Math.sin(a) * radius, 0, 0, 0);
-            }
-            if (g[3] >= 12) it.remove();
-        }
-
-        // ---- ChinaHat / halo
-        Modules.Mod ch = Modules.get("ChinaHat");
-        if (ch.enabled && tickCount % 3 == 0
-                && (!ch.bool("Third person only") || !mc.options.getPerspective().isFirstPerson())) {
-            double top = p.getY() + p.getHeight() + 0.1;
-            boolean hat = ch.idx("Shape") == 0;
-            int rings = hat ? 3 : 1;
-            for (int k = 0; k < rings; k++) {
-                double rad = hat ? 0.6 * (1 - k / 3.0) : 0.45;
-                double yy = top + (hat ? k * 0.1 : 0.15);
-                int pts = 10;
-                for (int i = 0; i < pts; i++) {
-                    double a = i * Math.PI * 2 / pts + tickCount * 0.05;
-                    spawn(mc, ParticleTypes.END_ROD, p.getX() + Math.cos(a) * rad, yy,
-                            p.getZ() + Math.sin(a) * rad, 0, 0, 0);
-                }
-            }
-        }
-
-        // ---- TargetESP ring
-        Modules.Mod te = Modules.get("TargetESP");
-        if (te.enabled && !killDone && target instanceof LivingEntity cur2
-                && cur2.isAlive() && now - targetTime < 8000) {
-            ringAngle += te.num("Speed") * 0.18f;
-            double rad = cur2.getWidth() * 0.9 + 0.25;
-            double hgt = cur2.getHeight();
-            int copies = te.idx("Style") == 1 ? 2 : 1;
-            for (int c = 0; c < copies; c++) {
-                for (int j = 0; j < 3; j++) {
-                    double a = ringAngle + c * Math.PI + j * 0.35;
-                    double yy = cur2.getY() + hgt * (0.5 + 0.45 * Math.sin(ringAngle * 0.5));
-                    spawn(mc, ParticleTypes.END_ROD, cur2.getX() + Math.cos(a) * rad, yy,
-                            cur2.getZ() + Math.sin(a) * rad, 0, 0, 0);
-                }
-            }
-        }
+        RINGS.removeIf(g -> now - (long) g[3] > 800);
 
         // ---- Waypoint on death
         if (Modules.on("Waypoints")) {
@@ -270,7 +302,9 @@ public final class Effects {
     private static void onDamage(MinecraftClient mc, LivingEntity le, float amount, long now) {
         Modules.Mod m = Modules.get("DamageIndicators");
         if (m == null || !m.enabled) return;
-        if (m.bool("Numbers")) POPUPS.add(new Popup(amount, now));
+        if (m.bool("Numbers")) {
+            POPUPS.add(new Popup(amount, now, le.getX(), le.getY() + le.getHeight() + 0.3, le.getZ()));
+        }
         if (m.bool("Particles")) {
             ThreadLocalRandom r = ThreadLocalRandom.current();
             for (int i = 0; i < 8; i++) {

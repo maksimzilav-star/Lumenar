@@ -2,6 +2,7 @@ package dev.lumenar.gui;
 
 import dev.lumenar.render.Aurora;
 import dev.lumenar.render.Draw;
+import dev.lumenar.render.Ui;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -11,14 +12,14 @@ import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.text.Text;
 
-/** Lumenar main menu with an aurora sky. */
+/** Lumenar main menu: aurora sky, glass card with buttons. */
 public class LumenarTitle extends Screen {
     public static boolean useVanilla = false;
 
     private static final String[] LABELS = {"Singleplayer", "Multiplayer", "Options", "Quit Game"};
-    private static final int BW = 180, BH = 22, GAP = 6;
+    private static final int CARD_W = 236, BW = 204, BH = 26, GAP = 6;
 
-    private int bx, by;
+    private int cardX, cardY, cardH, bx, by;
 
     public LumenarTitle() {
         super(Text.literal("Lumenar"));
@@ -26,8 +27,11 @@ public class LumenarTitle extends Screen {
 
     @Override
     protected void init() {
+        cardH = 20 + LABELS.length * (BH + GAP) - GAP + 20;
+        cardX = (width - CARD_W) / 2;
+        cardY = Math.max(60, height / 2 - cardH / 2 + 30);
         bx = (width - BW) / 2;
-        by = height / 2 - 10;
+        by = cardY + 20;
     }
 
     @Override
@@ -50,36 +54,43 @@ public class LumenarTitle extends Screen {
 
     @Override
     public void render(DrawContext c, int mx, int my, float delta) {
+        Aurora.theme = dev.lumenar.module.Modules.get("Interface").idx("Theme");
         float t = Aurora.time();
         int accent = Aurora.at(t, 255);
 
-        c.fillGradient(0, 0, width, height, 0xFF04071A, 0xFF0D1B33);
+        c.fillGradient(0, 0, width, height, 0xFF03050F, 0xFF0B1730);
         Draw.stars(c, width, height);
-        Draw.curtains(c, width, height);
+        Draw.aurora(c, width, height, 1.0f);
+        Draw.vignette(c, width, height);
 
-        int px = Math.max(2, Math.min(6, (width - 40) / 42));
+        // logo
+        int px = Math.max(2, Math.min(5, (width - 40) / 42));
         int tw = Draw.pixelWidth("LUMENAR", px);
-        int ty = Math.max(10, by - 7 * px - 34);
+        int ty = Math.max(12, cardY - 7 * px - 40);
         Draw.pixelText(c, "LUMENAR", (width - tw) / 2, ty, px);
-
         String sub = "A U R O R A   C L I E N T";
-        c.drawText(textRenderer, sub, (width - textRenderer.getWidth(sub)) / 2, ty + 7 * px + 8,
-                Aurora.TEXT_DIM, true);
+        c.drawText(textRenderer, sub, (width - textRenderer.getWidth(sub)) / 2, ty + 7 * px + 10, Ui.DIM, false);
+
+        // glass card
+        Draw.border(c, cardX, cardY, CARD_W, cardH, 10, Aurora.at(t, 0x66));
+        Draw.rrect(c, cardX, cardY, CARD_W, cardH, 10, 0xE00A0D16);
 
         for (int i = 0; i < LABELS.length; i++) {
             int y = by + i * (BH + GAP);
             boolean hov = mx >= bx && mx < bx + BW && my >= y && my < y + BH;
-            Draw.rrect(c, bx, y, BW, BH, 6, hov ? 0xE0182444 : 0xB00E1526);
-            if (hov) c.fillGradient(bx, y + 4, bx + 2, y + BH - 4, accent, Aurora.at(t + 0.3f, 255));
+            Draw.rrect(c, bx, y, BW, BH, 7, hov ? 0xFF1A2030 : 0xFF11141D);
+            if (hov) Draw.rrect(c, bx, y + 5, 3, BH - 10, 1, accent);
             int lw = textRenderer.getWidth(LABELS[i]);
-            c.drawText(textRenderer, LABELS[i], bx + (BW - lw) / 2, y + 7, hov ? accent : Aurora.TEXT, true);
+            c.drawText(textRenderer, LABELS[i], bx + (BW - lw) / 2, y + 9, hov ? accent : Ui.TEXT, false);
         }
 
         String classic = "Classic menu";
         boolean ch = mx >= classicX() && mx < classicX() + textRenderer.getWidth(classic)
                 && my >= classicY() - 2 && my < classicY() + 10;
-        c.drawText(textRenderer, classic, classicX(), classicY(), ch ? accent : Aurora.TEXT_DIM, true);
-        c.drawText(textRenderer, "Minecraft 1.21.11  |  Lumenar 1.0.0", 8, height - 18, Aurora.TEXT_DIM, true);
+        c.drawText(textRenderer, classic, classicX(), classicY(), ch ? accent : Ui.DIM, false);
+        c.drawText(textRenderer, "Minecraft 1.21.11   Lumenar 1.0.0", 10, height - 18, Ui.DIM, false);
+        String hint = "Right Shift in game - settings";
+        c.drawText(textRenderer, hint, (width - textRenderer.getWidth(hint)) / 2, height - 18, Ui.DIM, false);
     }
 
     @Override

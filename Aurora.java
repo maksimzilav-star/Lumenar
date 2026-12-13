@@ -8,8 +8,8 @@ public final class Aurora {
     public static final String[] THEME_NAMES = {"Aurora", "Mint", "Cyan", "Ice", "Violet", "Orchid"};
 
     public static final int BG = 0xB00B1020;
-    public static final int TEXT = 0xFFE8F4FF;
-    public static final int TEXT_DIM = 0xFF8FA3C4;
+    public static final int TEXT = 0xFFF2F5FF;
+    public static final int TEXT_DIM = 0xFF7F8AA3;
 
     /** 0 = animated aurora, 1..5 = fixed palette color. */
     public static int theme = 0;
@@ -38,11 +38,15 @@ public final class Aurora {
             int next = PALETTE[theme % PALETTE.length];
             rgb = lerp(base, next, tri * 0.45f);
         }
-        return (alpha << 24) | rgb;
+        return (Math.max(0, Math.min(255, alpha)) << 24) | rgb;
     }
 
     public static int mix(int a, int b, float f) {
         int aa = (int) (((a >>> 24) & 255) * (1 - f) + ((b >>> 24) & 255) * f);
         return (aa << 24) | lerp(a & 0xFFFFFF, b & 0xFFFFFF, f);
+    }
+
+    public static int withAlpha(int color, int alpha) {
+        return (Math.max(0, Math.min(255, alpha)) << 24) | (color & 0xFFFFFF);
     }
 }

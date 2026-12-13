@@ -121,20 +121,27 @@ public final class Modules {
                 .bool("Show armor", true).bool("Show item", true);
         mod("KillEffect", "Combat", "Effect and sound where a defeated enemy falls.", false)
                 .choice("Style", 0, "Lightning", "Fireworks", "Snow").bool("Sound", true);
-        mod("DamageIndicators", "Combat", "Hit particles and floating damage numbers.", false)
+        mod("DamageIndicators", "Combat", "Floating damage numbers and hit sparks.", false)
                 .bool("Particles", true).bool("Numbers", true);
-        mod("TargetESP", "Combat", "Rotating ring of light around your current target.", false)
-                .choice("Style", 0, "Ring", "Double ring").slider("Speed", 0.5f, 4f, 0.5f, 1.5f);
+        mod("TargetESP", "Combat", "Animated ring around your current target.", false)
+                .choice("Style", 0, "Ring", "Orbit").slider("Speed", 0.5f, 4f, 0.5f, 1.5f);
 
         // ---- Render
-        mod("ESP", "Render", "Glowing outline for players and mobs. May be disallowed on some servers.", false)
-                .bool("Players", true).bool("Mobs", false).slider("Range", 16, 128, 8, 64);
+        mod("ESP", "Render", "Boxes, names and health of entities, visible through walls.", false)
+                .choice("Style", 0, "Corners", "Box", "3D")
+                .bool("Players", true).bool("Mobs", false)
+                .bool("Names", true).bool("Health", true).bool("Distance", true)
+                .slider("Range", 16, 128, 8, 64).bool("Outline glow", false);
+        mod("Hitboxes", "Render", "Exact hitboxes with eye line and look direction.", false)
+                .bool("Players", true).bool("Mobs", true)
+                .bool("Eye line", true).bool("Look vector", true)
+                .slider("Range", 8, 64, 8, 32);
         mod("Fullbright", "Render", "Maximum brightness in caves and at night.", false);
         mod("Crosshair", "Render", "Custom crosshair with attack indicator.", true)
                 .slider("Size", 2, 10, 1, 5).slider("Gap", 0, 8, 1, 2)
                 .bool("Dot", false).bool("Attack indicator", true);
-        mod("NoRender", "Render", "Removes view effects that get in the way.", false)
-                .bool("No hurt cam", true);
+        mod("NoRender", "Render", "Removes camera shake on damage and sprint zoom.", false)
+                .bool("No hurt cam", true).bool("No FOV effects", true);
 
         // ---- HUD
         mod("Watermark", "HUD", "Lumenar logo in the corner.", true);
@@ -147,20 +154,21 @@ public final class Modules {
                 .bool("Durability", true);
         mod("PotionHUD", "HUD", "Active potion effects with timers.", true);
         mod("Cooldowns", "HUD", "Cooldown of pearls, chorus, shield and apples.", true);
-        mod("Waypoints", "HUD", "Compass strip with marked places. Key B adds one, death is saved too.", true)
-                .bool("Distance", true);
+        mod("Waypoints", "HUD", "Compass and 3D markers. Key B adds one, death is saved too.", true)
+                .bool("Distance", true).bool("Beacons", true);
 
         // ---- Visual
         mod("Trails", "Visual", "Glowing trail behind you while moving.", false)
-                .choice("Particle", 0, "Snow", "Spark", "Soul").slider("Density", 1, 5, 1, 2);
+                .choice("Mode", 0, "Ribbon", "Line").slider("Length", 10, 60, 5, 30);
         mod("JumpCircles", "Visual", "Expanding circle under your feet on every jump.", false)
-                .slider("Radius", 1, 4, 0.5f, 2f).choice("Particle", 0, "Snow", "Spark", "Soul");
-        mod("ChinaHat", "Visual", "Light hat or halo above your head, visible to you.", false)
+                .slider("Radius", 1, 4, 0.5f, 2f);
+        mod("ChinaHat", "Visual", "Light hat or halo above your head.", false)
                 .choice("Shape", 0, "Hat", "Halo").bool("Third person only", true);
 
         // ---- Client
         mod("Interface", "Client", "Theme and look of the whole client.", true)
-                .swatch("Theme", 0).bool("Custom main menu", true);
+                .swatch("Theme", 0).slider("HUD opacity", 30, 100, 5, 85)
+                .bool("Custom main menu", true);
     }
 
     public static Mod get(String name) {

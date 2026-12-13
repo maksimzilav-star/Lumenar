@@ -3,6 +3,7 @@ package dev.lumenar.gui;
 import dev.lumenar.module.Modules;
 import dev.lumenar.render.Aurora;
 import dev.lumenar.render.Draw;
+import dev.lumenar.render.Ui;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -15,8 +16,8 @@ import java.util.Locale;
 
 /** Main Lumenar menu: sidebar with categories, module cards with settings. */
 public class LumenarScreen extends Screen {
-    private static final int GAP = 8;
-    private static final int SIDE_W = 122;
+    private static final int GAP = 10;
+    private static final int SIDE_W = 128;
 
     private enum Kind { CLOSE, CATEGORY, TOGGLE, BOOL, SLIDER, CHOICE, SWATCH }
 
@@ -55,8 +56,8 @@ public class LumenarScreen extends Screen {
     private Modules.Setting dragging;
     private int dragX, dragW;
 
-    private int px, py, pw, ph;   // panel
-    private int cx, cy, cw, chh;  // content area
+    private int px, py, pw, ph;
+    private int cx, cy, cw, chh;
 
     public LumenarScreen() {
         super(Text.literal("Lumenar"));
@@ -64,16 +65,16 @@ public class LumenarScreen extends Screen {
 
     @Override
     protected void init() {
-        pw = Math.min(width - 20, 740);
-        ph = Math.min(height - 20, 420);
+        pw = Math.min(width - 16, 780);
+        ph = Math.min(height - 16, 440);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
-        cx = px + SIDE_W + 8;
-        cw = pw - SIDE_W - 16;
-        cy = py + 42;
-        chh = ph - 42 - 10;
+        cx = px + SIDE_W + 14;
+        cw = pw - SIDE_W - 14 - 12;
+        cy = py + 48;
+        chh = ph - 48 - 12;
 
-        search = new TextFieldWidget(textRenderer, cx + 10, py + 14, cw - 34 - 20, 10, Text.literal(""));
+        search = new TextFieldWidget(textRenderer, cx + 14, py + 19, cw - 40 - 24, 10, Text.literal(""));
         search.setDrawsBackground(false);
         search.setChangedListener(s -> {
             query = s.toLowerCase(Locale.ROOT);
@@ -113,26 +114,26 @@ public class LumenarScreen extends Screen {
     }
 
     private int cardHeight(Modules.Mod m, int w) {
-        int h = 26;
-        h += wrap(m.desc, w - 20).size() * 10 + 4;
+        int h = 32;
+        h += wrap(m.desc, w - 24).size() * 10 + 6;
         for (Modules.Setting s : m.settings) {
             switch (s.type) {
                 case BOOL:
-                    h += 18;
+                    h += 20;
                     break;
                 case SLIDER:
-                    h += 26;
+                    h += 28;
                     break;
                 default:
-                    h += 34;
+                    h += 38;
             }
         }
-        return h + 6;
+        return h + 8;
     }
 
     private void layout() {
         cards.clear();
-        int cols = Math.max(1, Math.min(3, (cw + GAP) / (170 + GAP)));
+        int cols = Math.max(1, Math.min(3, (cw + GAP) / (180 + GAP)));
         int colW = (cw - GAP * (cols - 1)) / cols;
         int[] heights = new int[cols];
         for (Modules.Mod m : filtered()) {
@@ -169,174 +170,179 @@ public class LumenarScreen extends Screen {
         float t = Aurora.time();
         int accent = Aurora.at(t, 255);
 
-        ctx.fill(0, 0, width, height, 0x80060A14);
-        Draw.curtains(ctx, width, height);
+        ctx.fill(0, 0, width, height, 0xA0050810);
+        Draw.aurora(ctx, width, height, 0.55f);
 
-        // panel
-        Draw.rrect(ctx, px - 1, py - 1, pw + 2, ph + 2, 9, Aurora.at(t, 0x55));
-        Draw.rrect(ctx, px, py, pw, ph, 8, 0xF00A0F1E);
+        // main panel
+        Draw.border(ctx, px, py, pw, ph, 10, Aurora.at(t, 0x55));
+        Draw.rrect(ctx, px, py, pw, ph, 10, 0xF4090B12);
 
         // sidebar
-        Draw.rrect(ctx, px + 6, py + 6, SIDE_W - 4, ph - 12, 6, 0xCC0E1526);
-        Draw.gradientText(ctx, textRenderer, "Lumenar", px + 16, py + 16, 0f);
-        ctx.drawText(textRenderer, "aurora client", px + 16, py + 28, Aurora.TEXT_DIM, true);
-        ctx.drawText(textRenderer, "Categories", px + 16, py + 48, Aurora.TEXT_DIM, true);
+        Draw.rrect(ctx, px + 8, py + 8, SIDE_W - 2, ph - 16, 8, 0xFF0D1018);
+        Draw.rrect(ctx, px + 18, py + 18, 4, 4, 2, accent);
+        Draw.gradientText(ctx, textRenderer, "Lumenar", px + 28, py + 17, 0f, false);
+        ctx.drawText(textRenderer, "Client Categories", px + 18, py + 40, Ui.DIM, false);
 
         String[] cats = new String[Modules.CATEGORIES.length + 1];
         cats[0] = "All";
         System.arraycopy(Modules.CATEGORIES, 0, cats, 1, Modules.CATEGORIES.length);
-        int iy = py + 62;
+        int iy = py + 56;
         for (String cat : cats) {
-            int ix = px + 10, iw = SIDE_W - 12, ih = 20;
+            int ix = px + 14, iw = SIDE_W - 14, ih = 24;
             boolean sel = cat.equals(category);
             boolean hov = mx >= ix && mx < ix + iw && my >= iy && my < iy + ih;
-            if (sel) Draw.rrect(ctx, ix, iy, iw, ih, 5, 0xFF1A2540);
-            else if (hov) Draw.rrect(ctx, ix, iy, iw, ih, 5, 0xFF141D33);
-            if (sel) ctx.fillGradient(ix, iy + 3, ix + 2, iy + ih - 3, accent, Aurora.at(t + 0.3f, 255));
-            ctx.drawText(textRenderer, cat, ix + 10, iy + 6, sel ? Aurora.TEXT : Aurora.TEXT_DIM, true);
+            if (sel) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0xFF181C28);
+            else if (hov) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0xFF121622);
+            Draw.icon(ctx, Draw.iconId(cat), ix + 8, iy + 8, sel ? accent : Ui.DIM);
+            ctx.drawText(textRenderer, cat, ix + 24, iy + 8, sel ? Ui.TEXT : Ui.DIM, false);
 
             int count = 0;
             for (Modules.Mod m : Modules.ALL) if (cat.equals("All") || m.category.equals(cat)) count++;
             String cs = String.valueOf(count);
-            int bw = textRenderer.getWidth(cs) + 8;
-            Draw.rrect(ctx, ix + iw - bw - 4, iy + 4, bw, 12, 5, sel ? accent : 0xFF1E2842);
-            ctx.drawText(textRenderer, cs, ix + iw - bw, iy + 6, sel ? 0xFF0B1020 : Aurora.TEXT_DIM, false);
+            int bw = textRenderer.getWidth(cs) + 10;
+            Draw.rrect(ctx, ix + iw - bw - 5, iy + 5, bw, 14, 7, sel ? accent : 0xFF1B2130);
+            ctx.drawText(textRenderer, cs, ix + iw - bw, iy + 8, sel ? 0xFF0B0E17 : Ui.DIM, false);
 
             Hit h = new Hit(Kind.CATEGORY, ix, iy, iw, ih, false);
             h.name = cat;
             hits.add(h);
-            iy += 24;
+            iy += 28;
         }
-        ctx.drawText(textRenderer, "Esc - close", px + 16, py + ph - 20, Aurora.TEXT_DIM, true);
+        ctx.drawText(textRenderer, "Esc - close", px + 18, py + ph - 22, Ui.DIM, false);
 
         // top bar
         int barW = cw - 34;
-        Draw.rrect(ctx, cx, py + 8, barW, 22, 6, 0xCC0E1526);
+        Draw.rrect(ctx, cx, py + 10, barW, 26, 7, 0xFF0D1018);
         if (query.isEmpty() && !search.isFocused()) {
-            ctx.drawText(textRenderer, "Search modules...", cx + 10, py + 14, Aurora.TEXT_DIM, true);
+            ctx.drawText(textRenderer, "Search modules...", cx + 14, py + 19, Ui.DIM, false);
         }
-        int closeX = cx + cw - 26, closeY = py + 8;
-        boolean closeHov = mx >= closeX && mx < closeX + 22 && my >= closeY && my < closeY + 22;
-        Draw.rrect(ctx, closeX, closeY, 22, 22, 6, closeHov ? 0xFF3A2030 : 0xCC0E1526);
-        ctx.drawText(textRenderer, "x", closeX + 8, closeY + 7, Aurora.TEXT, true);
-        hits.add(new Hit(Kind.CLOSE, closeX, closeY, 22, 22, false));
+        int closeX = cx + cw - 28, closeY = py + 10;
+        boolean closeHov = mx >= closeX && mx < closeX + 28 && my >= closeY && my < closeY + 26;
+        Draw.rrect(ctx, closeX, closeY, 28, 26, 7, closeHov ? 0xFF3A2030 : 0xFF0D1018);
+        ctx.drawText(textRenderer, "x", closeX + 12, closeY + 9, Ui.TEXT, false);
+        hits.add(new Hit(Kind.CLOSE, closeX, closeY, 28, 26, false));
 
         // cards
-        ctx.enableScissor(cx, cy, cx + cw, cy + chh);
+        ctx.enableScissor(cx, cy, cx + cw + 4, cy + chh);
         for (Card c : cards) {
             int y = cy + c.y - (int) scroll;
             if (y + c.h < cy || y > cy + chh) continue;
-            drawCard(ctx, c, y, t);
+            drawCard(ctx, c, y, t, mx, my);
         }
         ctx.disableScissor();
 
-        // scrollbar
         if (maxScroll() > 0) {
-            int trackH = chh;
-            int thumbH = Math.max(20, (int) (trackH * (chh / (float) contentH)));
-            int thumbY = cy + (int) ((trackH - thumbH) * (scroll / maxScroll()));
-            Draw.rrect(ctx, cx + cw + 1, thumbY, 3, thumbH, 1, Aurora.at(t, 0xAA));
+            int thumbH = Math.max(20, (int) (chh * (chh / (float) contentH)));
+            int thumbY = cy + (int) ((chh - thumbH) * (scroll / maxScroll()));
+            Draw.rrect(ctx, cx + cw + 5, thumbY, 3, thumbH, 1, Aurora.at(t, 0xAA));
         }
     }
 
-    private void drawCard(DrawContext ctx, Card c, int y, float t) {
+    private void drawCard(DrawContext ctx, Card c, int y, float t, int mx, int my) {
         Modules.Mod m = c.m;
         int x = c.x, w = c.w;
         int accent = Aurora.at(t, 255);
         m.anim += ((m.enabled ? 1f : 0f) - m.anim) * 0.25f;
 
-        Draw.rrect(ctx, x, y, w, c.h, 6, 0xDD101828);
-        if (m.enabled) Draw.hLine(ctx, x + 6, y, w - 12, 1);
+        Draw.border(ctx, x, y, w, c.h, 7, 0x22FFFFFF);
+        Draw.rrect(ctx, x, y, w, c.h, 7, 0xFF10131B);
+        if (m.enabled) Draw.hLine(ctx, x + 8, y, w - 16, 1);
 
-        ctx.drawText(textRenderer, m.name, x + 10, y + 9, Aurora.TEXT, true);
+        Draw.icon(ctx, Draw.iconId(m.category), x + 12, y + 11, m.enabled ? accent : Ui.DIM);
+        ctx.drawText(textRenderer, m.name, x + 28, y + 12, Ui.TEXT, false);
 
         if (!m.name.equals("Interface")) {
-            int tx = x + w - 36, ty = y + 8, tw = 26, th = 12;
-            Draw.rrect(ctx, tx, ty, tw, th, 6, Aurora.mix(0xFF2A3350, accent, m.anim));
-            int kx = tx + 1 + (int) (m.anim * (tw - th));
-            Draw.rrect(ctx, kx, ty + 1, th - 2, th - 2, 5, 0xFFFFFFFF);
+            int tw = 28, th = 14;
+            int tx = x + w - tw - 12, ty = y + 9;
+            Draw.rrect(ctx, tx, ty, tw, th, 7, Aurora.mix(0xFF2A3350, accent, m.anim));
+            int kx = tx + 2 + (int) (m.anim * (tw - th));
+            Draw.rrect(ctx, kx, ty + 2, th - 4, th - 4, 5, 0xFFFFFFFF);
             Hit h = new Hit(Kind.TOGGLE, tx - 4, ty - 4, tw + 8, th + 8, true);
             h.mod = m;
             hits.add(h);
         }
 
-        int yy = y + 26;
-        for (String line : wrap(m.desc, w - 20)) {
-            ctx.drawText(textRenderer, line, x + 10, yy, Aurora.TEXT_DIM, true);
+        int yy = y + 32;
+        for (String line : wrap(m.desc, w - 24)) {
+            ctx.drawText(textRenderer, line, x + 12, yy, Ui.DIM, false);
             yy += 10;
         }
-        yy += 4;
+        yy += 6;
 
         for (Modules.Setting s : m.settings) {
             switch (s.type) {
                 case BOOL: {
-                    ctx.drawText(textRenderer, s.name, x + 10, yy + 3, Aurora.TEXT, true);
-                    int bx = x + w - 22, by = yy + 1;
-                    Draw.rrect(ctx, bx, by, 12, 12, 3, s.asBool() ? accent : 0xFF2A3350);
-                    if (s.asBool()) Draw.rrect(ctx, bx + 3, by + 3, 6, 6, 2, 0xFF0B1020);
-                    Hit h = new Hit(Kind.BOOL, x + 6, yy - 1, w - 12, 16, true);
+                    ctx.drawText(textRenderer, s.name, x + 12, yy + 4, Ui.TEXT, false);
+                    int bx = x + w - 26, by = yy + 2;
+                    Draw.rrect(ctx, bx, by, 14, 14, 4, s.asBool() ? accent : 0xFF2A3350);
+                    if (s.asBool()) Draw.rrect(ctx, bx + 4, by + 4, 6, 6, 2, 0xFF0B0E17);
+                    Hit h = new Hit(Kind.BOOL, x + 6, yy, w - 12, 18, true);
                     h.setting = s;
                     hits.add(h);
-                    yy += 18;
+                    yy += 20;
                     break;
                 }
                 case SLIDER: {
-                    ctx.drawText(textRenderer, s.name, x + 10, yy + 2, Aurora.TEXT, true);
+                    ctx.drawText(textRenderer, s.name, x + 12, yy + 3, Ui.TEXT, false);
                     String val = s.display();
-                    ctx.drawText(textRenderer, val, x + w - 10 - textRenderer.getWidth(val), yy + 2, Aurora.TEXT_DIM, true);
-                    int tx = x + 10, tw = w - 20, ty = yy + 15;
+                    int vw = textRenderer.getWidth(val) + 10;
+                    Draw.rrect(ctx, x + w - 12 - vw, yy, vw, 14, 7, 0xFF1B2130);
+                    ctx.drawText(textRenderer, val, x + w - 12 - vw + 5, yy + 3, Ui.TEXT, false);
+                    int tx = x + 12, tw = w - 24, ty = yy + 19;
                     float frac = (s.value - s.min) / Math.max(0.0001f, s.max - s.min);
-                    Draw.rrect(ctx, tx, ty, tw, 4, 2, 0xFF2A3350);
+                    Draw.rrect(ctx, tx, ty, tw, 4, 2, 0xFF1B2130);
                     Draw.rrect(ctx, tx, ty, Math.max(4, (int) (tw * frac)), 4, 2, accent);
-                    Draw.rrect(ctx, tx + (int) (tw * frac) - 3, ty - 2, 6, 8, 3, 0xFFFFFFFF);
-                    Hit h = new Hit(Kind.SLIDER, tx - 3, ty - 5, tw + 6, 14, true);
+                    Draw.rrect(ctx, tx + (int) (tw * frac) - 4, ty - 2, 8, 8, 4, 0xFFFFFFFF);
+                    Hit h = new Hit(Kind.SLIDER, tx - 4, ty - 6, tw + 8, 16, true);
                     h.setting = s;
                     hits.add(h);
-                    yy += 26;
+                    yy += 28;
                     break;
                 }
                 case CHOICE: {
-                    ctx.drawText(textRenderer, s.name, x + 10, yy + 2, Aurora.TEXT, true);
+                    ctx.drawText(textRenderer, s.name, x + 12, yy + 2, Ui.TEXT, false);
                     int n = s.options.length;
-                    int bx = x + 10, bw = w - 20, by = yy + 14, bh = 16;
-                    Draw.rrect(ctx, bx, by, bw, bh, 4, 0xFF18223A);
+                    int bx = x + 12, bw = w - 24, by = yy + 15, bh = 18;
+                    Draw.rrect(ctx, bx, by, bw, bh, 5, 0xFF0D1018);
                     int segW = bw / n;
                     for (int i = 0; i < n; i++) {
                         int sx = bx + i * segW;
                         boolean sel = Math.round(s.value) == i;
-                        if (sel) Draw.rrect(ctx, sx + 1, by + 1, segW - 2, bh - 2, 3, Aurora.mix(0xFF18223A, accent, 0.45f));
+                        if (sel) Draw.rrect(ctx, sx + 1, by + 1, segW - 2, bh - 2, 4, 0xFF1D2233);
                         String label = textRenderer.trimToWidth(s.options[i], segW - 4);
                         int lw = textRenderer.getWidth(label);
-                        ctx.drawText(textRenderer, label, sx + (segW - lw) / 2, by + 4,
-                                sel ? Aurora.TEXT : Aurora.TEXT_DIM, true);
+                        ctx.drawText(textRenderer, label, sx + (segW - lw) / 2, by + 5,
+                                sel ? accent : Ui.DIM, false);
                         Hit h = new Hit(Kind.CHOICE, sx, by, segW, bh, true);
                         h.setting = s;
                         h.index = i;
                         hits.add(h);
                     }
-                    yy += 34;
+                    yy += 38;
                     break;
                 }
                 default: { // SWATCH
-                    ctx.drawText(textRenderer, s.name + ": " + s.display(), x + 10, yy + 2, Aurora.TEXT, true);
+                    ctx.drawText(textRenderer, s.name, x + 12, yy + 2, Ui.TEXT, false);
+                    String cur = s.display();
+                    ctx.drawText(textRenderer, cur, x + w - 12 - textRenderer.getWidth(cur), yy + 2, Ui.DIM, false);
                     for (int i = 0; i < s.options.length; i++) {
-                        int sx = x + 12 + i * 20, sy = yy + 15;
+                        int sx = x + 14 + i * 22, sy = yy + 17;
                         boolean sel = Math.round(s.value) == i;
-                        if (sel) Draw.rrect(ctx, sx - 2, sy - 2, 18, 18, 5, 0xFFFFFFFF);
+                        if (sel) Draw.rrect(ctx, sx - 2, sy - 2, 18, 18, 6, 0xFFFFFFFF);
                         if (i == 0) {
                             for (int k = 0; k < 14; k++) {
                                 int col = 0xFF000000 | Aurora.PALETTE[Math.min(4, k * 5 / 14)];
                                 ctx.fill(sx + k, sy, sx + k + 1, sy + 14, col);
                             }
                         } else {
-                            Draw.rrect(ctx, sx, sy, 14, 14, 4, 0xFF000000 | Aurora.PALETTE[i - 1]);
+                            Draw.rrect(ctx, sx, sy, 14, 14, 5, 0xFF000000 | Aurora.PALETTE[i - 1]);
                         }
                         Hit h = new Hit(Kind.SWATCH, sx - 2, sy - 2, 18, 18, true);
                         h.setting = s;
                         h.index = i;
                         hits.add(h);
                     }
-                    yy += 34;
+                    yy += 38;
                     break;
                 }
             }
@@ -378,8 +384,8 @@ public class LumenarScreen extends Screen {
                             break;
                         case SLIDER:
                             dragging = h.setting;
-                            dragX = h.x + 3;
-                            dragW = h.w - 6;
+                            dragX = h.x + 4;
+                            dragW = h.w - 8;
                             setSlider(mx);
                             break;
                         default: // CHOICE, SWATCH
