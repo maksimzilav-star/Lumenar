@@ -170,15 +170,13 @@ public class LumenarScreen extends Screen {
         float t = Aurora.time();
         int accent = Aurora.at(t, 255);
 
-        ctx.fill(0, 0, width, height, 0xA0050810);
-        Draw.aurora(ctx, width, height, 0.55f);
+        ctx.fill(0, 0, width, height, 0x80050810);
+        Draw.orbs(ctx, width, height);
+        Draw.aurora(ctx, width, height, 0.5f);
 
-        // main panel
-        Draw.border(ctx, px, py, pw, ph, 10, Aurora.at(t, 0x55));
-        Draw.rrect(ctx, px, py, pw, ph, 10, 0xF4090B12);
-
-        // sidebar
-        Draw.rrect(ctx, px + 8, py + 8, SIDE_W - 2, ph - 16, 8, 0xFF0D1018);
+        // glass panel + glass sidebar
+        Draw.glass(ctx, px, py, pw, ph, 12, 0xA8, true);
+        Draw.glass(ctx, px + 8, py + 8, SIDE_W - 2, ph - 16, 9, 0x70, false);
         Draw.rrect(ctx, px + 18, py + 18, 4, 4, 2, accent);
         Draw.gradientText(ctx, textRenderer, "Lumenar", px + 28, py + 17, 0f, false);
         ctx.drawText(textRenderer, "Client Categories", px + 18, py + 40, Ui.DIM, false);
@@ -191,8 +189,8 @@ public class LumenarScreen extends Screen {
             int ix = px + 14, iw = SIDE_W - 14, ih = 24;
             boolean sel = cat.equals(category);
             boolean hov = mx >= ix && mx < ix + iw && my >= iy && my < iy + ih;
-            if (sel) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0xFF181C28);
-            else if (hov) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0xFF121622);
+            if (sel) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0x30FFFFFF);
+            else if (hov) Draw.rrect(ctx, ix, iy, iw, ih, 6, 0x18FFFFFF);
             Draw.icon(ctx, Draw.iconId(cat), ix + 8, iy + 8, sel ? accent : Ui.DIM);
             ctx.drawText(textRenderer, cat, ix + 24, iy + 8, sel ? Ui.TEXT : Ui.DIM, false);
 
@@ -200,25 +198,25 @@ public class LumenarScreen extends Screen {
             for (Modules.Mod m : Modules.ALL) if (cat.equals("All") || m.category.equals(cat)) count++;
             String cs = String.valueOf(count);
             int bw = textRenderer.getWidth(cs) + 10;
-            Draw.rrect(ctx, ix + iw - bw - 5, iy + 5, bw, 14, 7, sel ? accent : 0xFF1B2130);
+            Draw.rrect(ctx, ix + iw - bw - 5, iy + 5, bw, 14, 7, sel ? accent : 0x40FFFFFF);
             ctx.drawText(textRenderer, cs, ix + iw - bw, iy + 8, sel ? 0xFF0B0E17 : Ui.DIM, false);
 
             Hit h = new Hit(Kind.CATEGORY, ix, iy, iw, ih, false);
             h.name = cat;
             hits.add(h);
-            iy += 28;
+            iy += 27;
         }
         ctx.drawText(textRenderer, "Esc - close", px + 18, py + ph - 22, Ui.DIM, false);
 
         // top bar
         int barW = cw - 34;
-        Draw.rrect(ctx, cx, py + 10, barW, 26, 7, 0xFF0D1018);
+        Draw.glass(ctx, cx, py + 10, barW, 26, 8, 0x58, false);
         if (query.isEmpty() && !search.isFocused()) {
             ctx.drawText(textRenderer, "Search modules...", cx + 14, py + 19, Ui.DIM, false);
         }
         int closeX = cx + cw - 28, closeY = py + 10;
         boolean closeHov = mx >= closeX && mx < closeX + 28 && my >= closeY && my < closeY + 26;
-        Draw.rrect(ctx, closeX, closeY, 28, 26, 7, closeHov ? 0xFF3A2030 : 0xFF0D1018);
+        Draw.glass(ctx, closeX, closeY, 28, 26, 8, closeHov ? 0x90 : 0x58, false);
         ctx.drawText(textRenderer, "x", closeX + 12, closeY + 9, Ui.TEXT, false);
         hits.add(new Hit(Kind.CLOSE, closeX, closeY, 28, 26, false));
 
@@ -244,8 +242,7 @@ public class LumenarScreen extends Screen {
         int accent = Aurora.at(t, 255);
         m.anim += ((m.enabled ? 1f : 0f) - m.anim) * 0.25f;
 
-        Draw.border(ctx, x, y, w, c.h, 7, 0x22FFFFFF);
-        Draw.rrect(ctx, x, y, w, c.h, 7, 0xFF10131B);
+        Draw.glass(ctx, x, y, w, c.h, 8, m.enabled ? 0x70 : 0x58, false);
         if (m.enabled) Draw.hLine(ctx, x + 8, y, w - 16, 1);
 
         Draw.icon(ctx, Draw.iconId(m.category), x + 12, y + 11, m.enabled ? accent : Ui.DIM);
@@ -254,7 +251,7 @@ public class LumenarScreen extends Screen {
         if (!m.name.equals("Interface")) {
             int tw = 28, th = 14;
             int tx = x + w - tw - 12, ty = y + 9;
-            Draw.rrect(ctx, tx, ty, tw, th, 7, Aurora.mix(0xFF2A3350, accent, m.anim));
+            Draw.rrect(ctx, tx, ty, tw, th, 7, Aurora.mix(0x55FFFFFF, accent, m.anim));
             int kx = tx + 2 + (int) (m.anim * (tw - th));
             Draw.rrect(ctx, kx, ty + 2, th - 4, th - 4, 5, 0xFFFFFFFF);
             Hit h = new Hit(Kind.TOGGLE, tx - 4, ty - 4, tw + 8, th + 8, true);
@@ -274,7 +271,7 @@ public class LumenarScreen extends Screen {
                 case BOOL: {
                     ctx.drawText(textRenderer, s.name, x + 12, yy + 4, Ui.TEXT, false);
                     int bx = x + w - 26, by = yy + 2;
-                    Draw.rrect(ctx, bx, by, 14, 14, 4, s.asBool() ? accent : 0xFF2A3350);
+                    Draw.rrect(ctx, bx, by, 14, 14, 4, s.asBool() ? accent : 0x44FFFFFF);
                     if (s.asBool()) Draw.rrect(ctx, bx + 4, by + 4, 6, 6, 2, 0xFF0B0E17);
                     Hit h = new Hit(Kind.BOOL, x + 6, yy, w - 12, 18, true);
                     h.setting = s;
@@ -286,11 +283,11 @@ public class LumenarScreen extends Screen {
                     ctx.drawText(textRenderer, s.name, x + 12, yy + 3, Ui.TEXT, false);
                     String val = s.display();
                     int vw = textRenderer.getWidth(val) + 10;
-                    Draw.rrect(ctx, x + w - 12 - vw, yy, vw, 14, 7, 0xFF1B2130);
+                    Draw.rrect(ctx, x + w - 12 - vw, yy, vw, 14, 7, 0x40FFFFFF);
                     ctx.drawText(textRenderer, val, x + w - 12 - vw + 5, yy + 3, Ui.TEXT, false);
                     int tx = x + 12, tw = w - 24, ty = yy + 19;
                     float frac = (s.value - s.min) / Math.max(0.0001f, s.max - s.min);
-                    Draw.rrect(ctx, tx, ty, tw, 4, 2, 0xFF1B2130);
+                    Draw.rrect(ctx, tx, ty, tw, 4, 2, 0x44FFFFFF);
                     Draw.rrect(ctx, tx, ty, Math.max(4, (int) (tw * frac)), 4, 2, accent);
                     Draw.rrect(ctx, tx + (int) (tw * frac) - 4, ty - 2, 8, 8, 4, 0xFFFFFFFF);
                     Hit h = new Hit(Kind.SLIDER, tx - 4, ty - 6, tw + 8, 16, true);
@@ -303,12 +300,12 @@ public class LumenarScreen extends Screen {
                     ctx.drawText(textRenderer, s.name, x + 12, yy + 2, Ui.TEXT, false);
                     int n = s.options.length;
                     int bx = x + 12, bw = w - 24, by = yy + 15, bh = 18;
-                    Draw.rrect(ctx, bx, by, bw, bh, 5, 0xFF0D1018);
+                    Draw.rrect(ctx, bx, by, bw, bh, 5, 0x40000000);
                     int segW = bw / n;
                     for (int i = 0; i < n; i++) {
                         int sx = bx + i * segW;
                         boolean sel = Math.round(s.value) == i;
-                        if (sel) Draw.rrect(ctx, sx + 1, by + 1, segW - 2, bh - 2, 4, 0xFF1D2233);
+                        if (sel) Draw.rrect(ctx, sx + 1, by + 1, segW - 2, bh - 2, 4, 0x40FFFFFF);
                         String label = textRenderer.trimToWidth(s.options[i], segW - 4);
                         int lw = textRenderer.getWidth(label);
                         ctx.drawText(textRenderer, label, sx + (segW - lw) / 2, by + 5,

@@ -8,13 +8,12 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 
 import java.util.List;
 import java.util.Locale;
 
-/** 3D things drawn through our own projection: ESP, hitboxes, rings, trails, markers. */
+/** 3D things drawn through our own projection: hitboxes, rings, trails, markers. */
 public final class WorldOverlay {
     private WorldOverlay() {}
 
@@ -25,7 +24,6 @@ public final class WorldOverlay {
     private static final double[] A = new double[3], B = new double[3];
     private static final double[] PA = new double[3], PB = new double[3];
     private static final double[] POS = new double[3];
-    private static final double[] RECT = new double[4];
 
     public static void render(DrawContext c, MinecraftClient mc, int sw, int sh) {
         if (mc.player == null || mc.world == null) return;
@@ -37,7 +35,6 @@ public final class WorldOverlay {
         long now = System.currentTimeMillis();
 
         if (Modules.on("Hitboxes")) hitboxes(mc);
-        if (Modules.on("ESP")) esp(mc);
         if (Modules.on("TargetESP")) targetEsp(mc, now);
         if (Modules.on("JumpCircles")) jumpCircles(now);
         if (Modules.on("Trails")) trails(now);
@@ -48,6 +45,7 @@ public final class WorldOverlay {
 
     // ------------------------------------------------------------ primitives
 
+    /** 3D segment. Lines with thickness >= 2 get a soft neon glow underneath. */
     private static void seg(double x1, double y1, double z1, double x2, double y2, double z2, int color, int thick) {
         Proj.cam(x1, y1, z1, A);
         Proj.cam(x2, y2, z2, B);
@@ -65,7 +63,12 @@ public final class WorldOverlay {
             B[2] = near;
         }
         if (!Proj.screen(A[0], A[1], A[2], PA) || !Proj.screen(B[0], B[1], B[2], PB)) return;
-        Draw.line(C, (int) PA[0], (int) PA[1], (int) PB[0], (int) PB[1], color, thick, SW, SH);
+        int ax = (int) PA[0], ay = (int) PA[1], bx = (int) PB[0], by = (int) PB[1];
+        if (thick >= 2) {
+            int glow = Aurora.withAlpha(color, ((color >>> 24) & 255) / 5);
+            Draw.line(C, ax - 1, ay - 1, bx - 1, by - 1, glow, thick + 2, SW, SH);
+        }
+        Draw.line(C, ax, ay, bx, by, color, thick, SW, SH);
     }
 
     private static void box3d(double x, double y, double z, double hw, double h, int color, int thick) {
@@ -95,96 +98,12 @@ public final class WorldOverlay {
         }
     }
 
-    private static boolean rect2d(double x, double y, double z, double hw, double h) {
-        double minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
-        for (int i = 0; i < 8; i++) {
-            double px = x + ((i & 1) == 0 ? -hw : hw);
-            double py = y + ((i & 2) == 0 ? 0 : h);
-            double pz = z + ((i & 4) == 0 ? -hw : hw);
-            if (!Proj.project(px, py, pz, PA)) return false;
-            minX = Math.min(minX, PA[0]);
-            minY = Math.min(minY, PA[1]);
-            maxX = Math.max(maxX, PA[0]);
-            maxY = Math.max(maxY, PA[1]);
-        }
-        RECT[0] = minX;
-        RECT[1] = minY;
-        RECT[2] = maxX;
-        RECT[3] = maxY;
-        return true;
+    private static void orbAt(double x, double y, double z, int rgb, int alpha, int radius) {
+        if (!Proj.project(x, y, z, PA)) return;
+        Draw.orb(C, (int) PA[0], (int) PA[1], radius, rgb, alpha);
     }
 
-    private static void frame(int x1, int y1, int x2, int y2, int col) {
-        C.fill(x1, y1, x2, y1 + 1, col);
-        C.fill(x1, y2 - 1, x2, y2, col);
-        C.fill(x1, y1, x1 + 1, y2, col);
-        C.fill(x2 - 1, y1, x2, y2, col);
-    }
-
-    // ------------------------------------------------------------ ESP
-
-    private static void esp(MinecraftClient mc) {
-        Modules.Mod m = Modules.get("ESP");
-        int style = m.idx("Style");
-        double range = m.num("Range");
-        boolean names = m.bool("Names"), health = m.bool("Health"), dist = m.bool("Distance");
-        float t = Aurora.time();
-        int count = 0;
-
-        for (Entity e : mc.world.getEntities()) {
-            if (e == mc.player || !(e instanceof LivingEntity le)) continue;
-            boolean isPlayer = e instanceof PlayerEntity;
-            if (isPlayer ? !m.bool("Players") : !m.bool("Mobs")) continue;
-            float d = mc.player.distanceTo(e);
-            if (d > range) continue;
-            if (++count > 48) break;
-
-            Effects.lerp(e, POS);
-            double hw = e.getWidth() / 2.0 + 0.02, h = e.getHeight() + 0.05;
-            if (!rect2d(POS[0], POS[1], POS[2], hw, h)) continue;
-            int x1 = (int) RECT[0], y1 = (int) RECT[1], x2 = (int) RECT[2], y2 = (int) RECT[3];
-            if (x2 - x1 < 2 || y2 - y1 < 2) continue;
-
-            int col = isPlayer ? Aurora.at(t, 255) : (e instanceof Monster ? 0xFFFF7A6B : 0xFF7CFFB2);
-
-            if (style == 2) {
-                box3d(POS[0], POS[1], POS[2], hw, h, col, 1);
-            } else if (style == 1) {
-                frame(x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0xFF000000);
-                frame(x1, y1, x2, y2, col);
-                frame(x1 + 1, y1 + 1, x2 - 1, y2 - 1, 0xFF000000);
-            } else {
-                int len = Math.max(3, Math.min(12, (int) (Math.min(x2 - x1, y2 - y1) * 0.3)));
-                int[][] s = {
-                        {x1, y1, x1 + len, y1 + 1}, {x1, y1, x1 + 1, y1 + len},
-                        {x2 - len, y1, x2, y1 + 1}, {x2 - 1, y1, x2, y1 + len},
-                        {x1, y2 - 1, x1 + len, y2}, {x1, y2 - len, x1 + 1, y2},
-                        {x2 - len, y2 - 1, x2, y2}, {x2 - 1, y2 - len, x2, y2}
-                };
-                for (int[] q : s) C.fill(q[0] - 1, q[1] - 1, q[2] + 1, q[3] + 1, 0xFF000000);
-                for (int[] q : s) C.fill(q[0], q[1], q[2], q[3], col);
-            }
-
-            if (health) {
-                float frac = Math.max(0f, Math.min(1f, le.getHealth() / Math.max(1f, le.getMaxHealth())));
-                int bx = x1 - 5;
-                C.fill(bx - 1, y1 - 1, bx + 3, y2 + 1, 0xCC000000);
-                int top = y2 - (int) ((y2 - y1) * frac);
-                C.fill(bx, top, bx + 2, y2, Aurora.mix(0xFFFF5C6B, 0xFF7CFFB2, frac));
-            }
-
-            if (names) {
-                String label = le.getName().getString();
-                if (dist) label += " " + (int) d + "m";
-                int tw = TR.getWidth(label);
-                int cx = (x1 + x2) / 2;
-                Draw.rrect(C, cx - tw / 2 - 4, y1 - 14, tw + 8, 12, 4, 0xB00B0E17);
-                C.drawText(TR, label, cx - tw / 2, y1 - 12, Ui.TEXT, false);
-            }
-        }
-    }
-
-    // ------------------------------------------------------------ hitboxes
+    // ------------------------------------------------------------ hitboxes (only what you can see)
 
     private static void hitboxes(MinecraftClient mc) {
         Modules.Mod m = Modules.get("Hitboxes");
@@ -196,6 +115,7 @@ public final class WorldOverlay {
             boolean isPlayer = e instanceof PlayerEntity;
             if (isPlayer ? !m.bool("Players") : !m.bool("Mobs")) continue;
             if (mc.player.distanceTo(e) > range) continue;
+            if (!mc.player.canSee(e)) continue;
             if (++count > 20) break;
 
             Effects.lerp(e, POS);
@@ -233,24 +153,26 @@ public final class WorldOverlay {
         float ct = Aurora.time();
 
         if (m.idx("Style") == 0) {
-            for (int k = 0; k < 5; k++) {
-                double ph = time * 2.0 - k * 0.18;
+            for (int k = 0; k < 6; k++) {
+                double ph = time * 2.0 - k * 0.2;
                 double yy = y + h * (0.5 + 0.5 * Math.sin(ph));
-                int a = k == 0 ? 255 : Math.max(24, 190 - k * 45);
-                ring(x, yy, z, r, Aurora.at(ct + k * 0.05f, a), k == 0 ? 2 : 1, 28);
+                int a = k == 0 ? 255 : Math.max(20, 180 - k * 36);
+                ring(x, yy, z, r, Aurora.at(ct + k * 0.05f, a), k < 2 ? 2 : 1, 32);
             }
         } else {
             for (int k = 0; k < 3; k++) {
                 double a0 = time * 3.0 + k * Math.PI * 2 / 3;
-                for (int s = 0; s < 14; s++) {
-                    double a1 = a0 - s * 0.1, a2 = a0 - (s + 1) * 0.1;
+                for (int s = 0; s < 16; s++) {
+                    double a1 = a0 - s * 0.09, a2 = a0 - (s + 1) * 0.09;
                     double y1 = y + h * (0.5 + 0.38 * Math.sin(a1 * 1.3));
                     double y2 = y + h * (0.5 + 0.38 * Math.sin(a2 * 1.3));
-                    int alpha = (int) (255 * (1 - s / 14.0));
+                    int alpha = (int) (255 * (1 - s / 16.0));
                     seg(x + Math.cos(a1) * r, y1, z + Math.sin(a1) * r,
                             x + Math.cos(a2) * r, y2, z + Math.sin(a2) * r,
-                            Aurora.at(ct + k * 0.1f, alpha), s < 5 ? 2 : 1);
+                            Aurora.at(ct + k * 0.1f, alpha), s < 6 ? 2 : 1);
                 }
+                double hy = y + h * (0.5 + 0.38 * Math.sin(a0 * 1.3));
+                orbAt(x + Math.cos(a0) * r, hy, z + Math.sin(a0) * r, Aurora.at(ct + k * 0.1f, 255) & 0xFFFFFF, 160, 7);
             }
         }
     }
@@ -267,8 +189,9 @@ public final class WorldOverlay {
             double eased = 1 - Math.pow(1 - age, 3);
             double radius = R * eased;
             int alpha = (int) (255 * Math.pow(1 - age, 1.5));
-            ring(g[0], g[1], g[2], radius, Aurora.at(t, alpha), 2, 32);
-            ring(g[0], g[1], g[2], radius * 0.75, Aurora.at(t + 0.2f, alpha / 2), 1, 28);
+            ring(g[0], g[1], g[2], radius, Aurora.at(t, alpha), 2, 36);
+            ring(g[0], g[1], g[2], radius * 0.72, Aurora.at(t + 0.2f, alpha / 2), 1, 30);
+            ring(g[0], g[1], g[2], radius * 0.45, Aurora.at(t + 0.4f, alpha / 3), 1, 24);
         }
     }
 
@@ -282,11 +205,13 @@ public final class WorldOverlay {
             double[] a = pts.get(i - 1), b = pts.get(i);
             double life = 1.0 - (now - b[3]) / maxAge;
             if (life <= 0) continue;
-            int col = Aurora.at(t + i * 0.01f, (int) (230 * life));
+            int col = Aurora.at(t + i * 0.01f, (int) (235 * life));
             seg(a[0], a[1] + 0.08, a[2], b[0], b[1] + 0.08, b[2], col, 2);
             if (ribbon) {
-                seg(a[0], a[1] + 0.9, a[2], b[0], b[1] + 0.9, b[2], col, 1);
-                if (i % 3 == 0) seg(b[0], b[1] + 0.08, b[2], b[0], b[1] + 0.9, b[2], Aurora.withAlpha(col, (int) (110 * life)), 1);
+                seg(a[0], a[1] + 0.9, a[2], b[0], b[1] + 0.9, b[2], Aurora.withAlpha(col, (int) (170 * life)), 1);
+                if (i % 2 == 0) {
+                    seg(b[0], b[1] + 0.08, b[2], b[0], b[1] + 0.9, b[2], Aurora.withAlpha(col, (int) (90 * life)), 1);
+                }
             }
         }
     }
@@ -303,16 +228,17 @@ public final class WorldOverlay {
 
         if (m.idx("Shape") == 0) {
             double apex = head + 0.42, base = head + 0.04, rad = 0.66;
-            ring(x, base, z, rad, Aurora.at(t, 230), 1, 36);
-            ring(x, base + (apex - base) * 0.5, z, rad * 0.5, Aurora.at(t + 0.15f, 120), 1, 24);
-            for (int i = 0; i < 16; i++) {
-                double a = i * Math.PI * 2 / 16;
+            ring(x, base, z, rad, Aurora.at(t, 235), 2, 40);
+            ring(x, base + (apex - base) * 0.5, z, rad * 0.5, Aurora.at(t + 0.15f, 130), 1, 28);
+            for (int i = 0; i < 24; i++) {
+                double a = i * Math.PI * 2 / 24;
                 seg(x, apex, z, x + Math.cos(a) * rad, base, z + Math.sin(a) * rad,
-                        Aurora.at(t + i * 0.03f, 130), 1);
+                        Aurora.at(t + i * 0.02f, 120), 1);
             }
+            orbAt(x, apex, z, Aurora.at(t, 255) & 0xFFFFFF, 120, 6);
         } else {
-            ring(x, head + 0.28, z, 0.36, Aurora.at(t, 255), 2, 32);
-            ring(x, head + 0.28, z, 0.30, Aurora.at(t + 0.2f, 120), 1, 28);
+            ring(x, head + 0.28, z, 0.36, Aurora.at(t, 255), 2, 36);
+            ring(x, head + 0.28, z, 0.30, Aurora.at(t + 0.2f, 130), 1, 30);
         }
     }
 
@@ -329,11 +255,12 @@ public final class WorldOverlay {
 
         for (LumenarConfig.Waypoint wp : wps) {
             if (!dim.equals(wp.dim)) continue;
-            seg(wp.x, wp.y, wp.z, wp.x, wp.y + 50, wp.z, Aurora.at(t, 90), 1);
+            seg(wp.x, wp.y, wp.z, wp.x, wp.y + 50, wp.z, Aurora.at(t, 110), 2);
             if (!Proj.project(wp.x, wp.y + 1.6, wp.z, PA)) continue;
             int sx = (int) PA[0], sy = (int) PA[1];
             if (sx < -40 || sx > SW + 40 || sy < -40 || sy > SH + 40) continue;
 
+            Draw.orb(C, sx, sy, 9, Aurora.at(t, 255) & 0xFFFFFF, 90);
             Draw.diamond(C, sx, sy, 5, 0xFF000000);
             Draw.diamond(C, sx, sy, 4, Aurora.at(t, 255));
             String label = wp.name;
@@ -342,8 +269,8 @@ public final class WorldOverlay {
                 label += " " + (int) d + "m";
             }
             int tw = TR.getWidth(label);
-            Draw.rrect(C, sx - tw / 2 - 4, sy + 9, tw + 8, 12, 4, 0xB00B0E17);
-            C.drawText(TR, label, sx - tw / 2, sy + 11, Ui.TEXT, false);
+            Ui.cardFlat(C, sx - tw / 2 - 5, sy + 10, tw + 10, 14, 5, 0xA0);
+            C.drawText(TR, label, sx - tw / 2, sy + 13, Ui.TEXT, false);
         }
     }
 
@@ -356,8 +283,9 @@ public final class WorldOverlay {
             if (!Proj.project(p.x, p.y + age * 0.9, p.z, PA)) continue;
             String s = "-" + String.format(Locale.ROOT, "%.1f", p.amount);
             int alpha = Math.max(8, (int) (255 * (1 - age)));
+            int rgb = p.amount >= 6f ? 0xFFB347 : p.amount >= 3f ? 0xFFE08A : 0xFFFFFF;
             int tw = TR.getWidth(s);
-            C.drawText(TR, s, (int) PA[0] - tw / 2, (int) PA[1], (alpha << 24) | 0xFF6B7C, true);
+            C.drawText(TR, s, (int) PA[0] - tw / 2, (int) PA[1], (alpha << 24) | rgb, true);
         }
     }
 }

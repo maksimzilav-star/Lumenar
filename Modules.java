@@ -4,6 +4,7 @@ import dev.lumenar.config.LumenarConfig;
 import dev.lumenar.render.Aurora;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,7 +14,8 @@ public final class Modules {
     private Modules() {}
 
     public static final List<Mod> ALL = new ArrayList<>();
-    public static final String[] CATEGORIES = {"Combat", "Render", "HUD", "Visual", "Client"};
+    private static final Map<String, Mod> MAP = new HashMap<>();
+    public static final String[] CATEGORIES = {"Combat", "Movement", "Render", "HUD", "Visual", "Client"};
 
     public static final class Setting {
         public enum Type { BOOL, SLIDER, CHOICE, SWATCH }
@@ -112,6 +114,7 @@ public final class Modules {
     private static Mod mod(String name, String cat, String desc, boolean def) {
         Mod m = new Mod(name, cat, desc, def);
         ALL.add(m);
+        MAP.put(name, m);
         return m;
     }
 
@@ -125,17 +128,16 @@ public final class Modules {
                 .bool("Particles", true).bool("Numbers", true);
         mod("TargetESP", "Combat", "Animated ring around your current target.", false)
                 .choice("Style", 0, "Ring", "Orbit").slider("Speed", 0.5f, 4f, 0.5f, 1.5f);
-
-        // ---- Render
-        mod("ESP", "Render", "Boxes, names and health of entities, visible through walls.", false)
-                .choice("Style", 0, "Corners", "Box", "3D")
-                .bool("Players", true).bool("Mobs", false)
-                .bool("Names", true).bool("Health", true).bool("Distance", true)
-                .slider("Range", 16, 128, 8, 64).bool("Outline glow", false);
-        mod("Hitboxes", "Render", "Exact hitboxes with eye line and look direction.", false)
+        mod("Hitboxes", "Combat", "Exact hitboxes of players and mobs you can see.", false)
                 .bool("Players", true).bool("Mobs", true)
                 .bool("Eye line", true).bool("Look vector", true)
                 .slider("Range", 8, 64, 8, 32);
+
+        // ---- Movement
+        mod("AutoSprint", "Movement", "Sprint automatically while you walk forward.", false)
+                .bool("Not while using item", true);
+
+        // ---- Render
         mod("Fullbright", "Render", "Maximum brightness in caves and at night.", false);
         mod("Crosshair", "Render", "Custom crosshair with attack indicator.", true)
                 .slider("Size", 2, 10, 1, 5).slider("Gap", 0, 8, 1, 2)
@@ -166,23 +168,24 @@ public final class Modules {
                 .choice("Shape", 0, "Hat", "Halo").bool("Third person only", true);
 
         // ---- Client
+        mod("Performance", "Client", "More FPS: lowers distances, particles and shadows. Your settings return when turned off.", false)
+                .choice("Preset", 0, "Balanced", "Fast", "Ultra");
         mod("Interface", "Client", "Theme and look of the whole client.", true)
-                .swatch("Theme", 0).slider("HUD opacity", 30, 100, 5, 85)
+                .swatch("Theme", 0).slider("HUD opacity", 20, 100, 5, 55)
                 .bool("Custom main menu", true);
     }
 
     public static Mod get(String name) {
-        for (Mod m : ALL) if (m.name.equals(name)) return m;
-        return null;
+        return MAP.get(name);
     }
 
     public static boolean on(String name) {
-        Mod m = get(name);
+        Mod m = MAP.get(name);
         return m != null && m.enabled;
     }
 
     public static void sync() {
-        Mod ui = get("Interface");
+        Mod ui = MAP.get("Interface");
         if (ui != null) Aurora.theme = ui.idx("Theme");
     }
 

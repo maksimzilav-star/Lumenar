@@ -3,6 +3,7 @@ package dev.lumenar;
 import dev.lumenar.config.LumenarConfig;
 import dev.lumenar.gui.LumenarScreen;
 import dev.lumenar.gui.LumenarTitle;
+import dev.lumenar.module.Accounts;
 import dev.lumenar.module.Effects;
 import dev.lumenar.module.Modules;
 import dev.lumenar.render.HudRenderer;
@@ -24,6 +25,7 @@ public class LumenarClient implements ClientModInitializer {
     private static KeyBinding openMenu;
     private static KeyBinding addWaypoint;
     private static KeyBinding clearWaypoints;
+    private static boolean startApplied;
 
     @Override
     public void onInitializeClient() {
@@ -39,6 +41,11 @@ public class LumenarClient implements ClientModInitializer {
                 "key.lumenar.clear_waypoints", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!startApplied) {
+                startApplied = true;
+                String nick = LumenarConfig.get().lastNick;
+                if (nick != null && !nick.isEmpty()) Accounts.apply(client, nick);
+            }
             while (openMenu.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new LumenarScreen());
             }

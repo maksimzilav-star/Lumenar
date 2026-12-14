@@ -28,6 +28,10 @@ public final class LumenarConfig {
     /** "Module" -> enabled (0/1), "Module.Setting" -> value. */
     public Map<String, Float> values = new HashMap<>();
     public List<Waypoint> waypoints = new ArrayList<>();
+    /** Recently used nicknames in the account screen. */
+    public List<String> accounts = new ArrayList<>();
+    /** Nickname applied automatically on start (empty = keep launcher account). */
+    public String lastNick = "";
 
     public static LumenarConfig get() {
         return instance;
@@ -45,6 +49,8 @@ public final class LumenarConfig {
             if (loaded != null) {
                 if (loaded.values == null) loaded.values = new HashMap<>();
                 if (loaded.waypoints == null) loaded.waypoints = new ArrayList<>();
+                if (loaded.accounts == null) loaded.accounts = new ArrayList<>();
+                if (loaded.lastNick == null) loaded.lastNick = "";
                 instance = loaded;
             }
         } catch (Exception e) {

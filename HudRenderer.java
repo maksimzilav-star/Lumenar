@@ -143,22 +143,29 @@ public final class HudRenderer {
 
     // ------------------------------------------------------------ keystrokes
 
+    private static final float[] KEYANIM = new float[6];
+
     private static void drawKeystrokes(DrawContext ctx, MinecraftClient mc, TextRenderer tr, int x, int y) {
-        key(ctx, tr, "W", x + 25, y, 22, 22, mc.options.forwardKey.isPressed(), 0.00f);
-        key(ctx, tr, "A", x, y + 25, 22, 22, mc.options.leftKey.isPressed(), 0.06f);
-        key(ctx, tr, "S", x + 25, y + 25, 22, 22, mc.options.backKey.isPressed(), 0.12f);
-        key(ctx, tr, "D", x + 50, y + 25, 22, 22, mc.options.rightKey.isPressed(), 0.18f);
-        key(ctx, tr, "LMB", x, y + 50, 35, 22, lastLeft, 0.24f);
-        key(ctx, tr, "RMB", x + 37, y + 50, 35, 22, lastRight, 0.30f);
+        key(ctx, tr, 0, "W", x + 25, y, 22, 22, mc.options.forwardKey.isPressed());
+        key(ctx, tr, 1, "A", x, y + 25, 22, 22, mc.options.leftKey.isPressed());
+        key(ctx, tr, 2, "S", x + 25, y + 25, 22, 22, mc.options.backKey.isPressed());
+        key(ctx, tr, 3, "D", x + 50, y + 25, 22, 22, mc.options.rightKey.isPressed());
+        key(ctx, tr, 4, "LMB", x, y + 50, 35, 22, lastLeft);
+        key(ctx, tr, 5, "RMB", x + 37, y + 50, 35, 22, lastRight);
     }
 
-    private static void key(DrawContext ctx, TextRenderer tr, String label, int x, int y, int w, int h,
-                            boolean pressed, float phase) {
+    private static void key(DrawContext ctx, TextRenderer tr, int i, String label, int x, int y, int w, int h,
+                            boolean pressed) {
+        KEYANIM[i] += ((pressed ? 1f : 0f) - KEYANIM[i]) * 0.4f;
+        float k = KEYANIM[i];
         float t = Aurora.time();
-        if (!pressed) Draw.border(ctx, x, y, w, h, 4, (0x28 << 24) | 0x9FB4FF);
-        Draw.rrect(ctx, x, y, w, h, 4, pressed ? Aurora.at(t + phase, 0xF0) : Ui.bg());
+        Draw.glass(ctx, x, y, w, h, 5, Ui.alpha(), false);
+        if (k > 0.03f) {
+            Draw.rrect(ctx, x + 1, y + 1, w - 2, h - 2, 4, Aurora.at(t + i * 0.06f, (int) (225 * k)));
+        }
         int tw = tr.getWidth(label);
-        ctx.drawText(tr, label, x + (w - tw) / 2, y + (h - 8) / 2, pressed ? 0xFF0B0E17 : Ui.TEXT, false);
+        int col = Aurora.mix(Ui.TEXT, 0xFF0B0E17, k);
+        ctx.drawText(tr, label, x + (w - tw) / 2, y + (h - 8) / 2, col, false);
     }
 
     // ------------------------------------------------------------ armor

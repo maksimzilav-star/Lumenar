@@ -9,6 +9,16 @@ import java.util.Map;
 public final class Draw {
     private Draw() {}
 
+    // ------------------------------------------------------------ colors
+
+    private static int lerpArgb(int a, int b, float f) {
+        int aa = (int) (((a >>> 24) & 255) * (1 - f) + ((b >>> 24) & 255) * f);
+        int rr = (int) (((a >> 16) & 255) * (1 - f) + ((b >> 16) & 255) * f);
+        int gg = (int) (((a >> 8) & 255) * (1 - f) + ((b >> 8) & 255) * f);
+        int bb = (int) ((a & 255) * (1 - f) + (b & 255) * f);
+        return (aa << 24) | (rr << 16) | (gg << 8) | bb;
+    }
+
     // ------------------------------------------------------------ text
 
     public static int gradientText(DrawContext c, TextRenderer tr, String s, int x, int y, float phase) {
@@ -52,7 +62,68 @@ public final class Draw {
         }
     }
 
-    /** 1px border along the straight parts of a rounded rect (no corners). */
+    private static int inset(int i, int h, int r) {
+        int k = i < r ? i : (i >= h - r ? h - 1 - i : r);
+        if (k >= r) return 0;
+        double dy = r - k - 0.5;
+        return r - (int) Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)));
+    }
+
+    /** Smooth frosted-glass panel: gradient body, bright rim, soft shadow. */
+    public static void glass(DrawContext c, int x, int y, int w, int h, int r, int alpha, boolean shadow) {
+        if (w <= 4 || h <= 4) return;
+        r = Math.min(r, Math.min(w, h) / 2);
+        if (shadow) {
+            for (int i = 3; i >= 1; i--) rrect(c, x - i, y - i + 3, w + 2 * i, h + 2 * i, r + i, 0x0A000000);
+        }
+        int aTop = Math.min(255, alpha + 0x1A);
+        int topC = (aTop << 24) | 0x2B3552;
+        int botC = (alpha << 24) | 0x070A12;
+        float denom = Math.max(1, h - 1);
+
+        // straight middle part in one gradient call
+        c.fillGradient(x, y + r, x + w, y + h - r,
+                lerpArgb(topC, botC, r / denom), lerpArgb(topC, botC, (h - r) / denom));
+
+        // rounded corner rows
+        for (int i = 0; i < r; i++) {
+            int ins = inset(i, h, r);
+            c.fill(x + ins, y + i, x + w - ins, y + i + 1, lerpArgb(topC, botC, i / denom));
+            int bi = h - 1 - i;
+            c.fill(x + ins, y + bi, x + w - ins, y + bi + 1, lerpArgb(topC, botC, bi / denom));
+        }
+
+        // rim
+        int rimTop = 0x7A000000 | 0xC8D8FF;
+        int rimMid = 0x4A000000 | 0xBFD2FF;
+        int rimBot = 0x1C000000 | 0xBFD2FF;
+        c.fillGradient(x, y + r, x + 1, y + h - r, rimMid, rimBot);
+        c.fillGradient(x + w - 1, y + r, x + w, y + h - r, rimMid, rimBot);
+        for (int i = 0; i < r; i++) {
+            int ins = inset(i, h, r);
+            int col = i == 0 ? rimTop : rimMid;
+            if (i == 0) {
+                c.fill(x + ins, y, x + w - ins, y + 1, rimTop);
+            } else {
+                c.fill(x + ins, y + i, x + ins + 1, y + i + 1, col);
+                c.fill(x + w - ins - 1, y + i, x + w - ins, y + i + 1, col);
+            }
+            int bi = h - 1 - i;
+            if (i == 0) {
+                c.fill(x + ins, y + bi, x + w - ins, y + bi + 1, 0x2A000000 | 0xBFD2FF);
+            } else {
+                c.fill(x + ins, y + bi, x + ins + 1, y + bi + 1, rimBot);
+                c.fill(x + w - ins - 1, y + bi, x + w - ins, y + bi + 1, rimBot);
+            }
+        }
+        // inner specular line
+        c.fill(x + r, y + 1, x + w - r, y + 2, 0x1EFFFFFF);
+    }
+
+    public static void glass(DrawContext c, int x, int y, int w, int h, int r, int alpha) {
+        glass(c, x, y, w, h, r, alpha, true);
+    }
+
     public static void border(DrawContext c, int x, int y, int w, int h, int r, int color) {
         c.fill(x + r, y - 1, x + w - r, y, color);
         c.fill(x + r, y + h, x + w - r, y + h + 1, color);
@@ -75,7 +146,16 @@ public final class Draw {
         }
     }
 
-    /** Pixel line for world overlays. */
+    /** Soft glowing orb (stacked translucent circles). */
+    public static void orb(DrawContext c, int cx, int cy, int r, int rgb, int alpha) {
+        for (int i = 0; i < 5; i++) {
+            float k = i / 5f;
+            int rr = (int) (r * (1 - k * 0.8f));
+            if (rr < 1) break;
+            rrect(c, cx - rr, cy - rr, rr * 2, rr * 2, rr, ((alpha / 5) << 24) | (rgb & 0xFFFFFF));
+        }
+    }
+
     public static void line(DrawContext c, int x1, int y1, int x2, int y2, int color, int thick, int sw, int sh) {
         if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 > sw && x2 > sw) || (y1 > sh && y2 > sh)) return;
         int dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
@@ -109,30 +189,46 @@ public final class Draw {
         }
     }
 
-    /** Layered aurora ribbons across the top of the screen. */
-    public static void aurora(DrawContext c, int w, int h, float strength) {
+    /** Drifting soft light orbs for depth. */
+    public static void orbs(DrawContext c, int w, int h) {
         float t = Aurora.time();
-        int step = 3;
-        for (int layer = 0; layer < 3; layer++) {
-            float ph = layer * 0.33f;
-            for (int x = 0; x < w; x += step) {
-                double wave = Math.sin(x * 0.011 * (1 + layer * 0.35) + t * 6.2832 * (1 + layer) + layer * 2.1);
-                double wave2 = Math.sin(x * 0.004 - t * 6.2832 * 0.5 + layer);
-                int top = (int) (h * (0.05 + 0.09 * layer + 0.07 * wave));
-                int len = (int) (h * (0.18 + 0.10 * (wave2 * 0.5 + 0.5)));
-                int mid = top + len / 2;
-                int bot = top + len;
-                int alpha = (int) (0x5A * strength / (1 + layer * 0.45f));
-                int col = Aurora.at(t + ph + x / (float) w * 0.6f, alpha);
-                int clear = col & 0x00FFFFFF;
-                c.fillGradient(x, top, x + step, mid, clear, col);
-                c.fillGradient(x, mid, x + step, bot, col, clear);
-            }
-        }
+        double a = t * 6.2832;
+        orb(c, (int) (w * (0.22 + 0.06 * Math.sin(a))), (int) (h * (0.62 + 0.05 * Math.cos(a * 2))),
+                Math.max(20, h / 6), Aurora.PALETTE[0], 46);
+        orb(c, (int) (w * (0.78 + 0.05 * Math.cos(a))), (int) (h * (0.34 + 0.06 * Math.sin(a * 2))),
+                Math.max(24, h / 5), Aurora.PALETTE[3], 40);
+        orb(c, (int) (w * (0.52 + 0.08 * Math.sin(a * 3))), (int) (h * (0.80 + 0.03 * Math.cos(a))),
+                Math.max(18, h / 7), Aurora.PALETTE[1], 34);
     }
 
-    public static void curtains(DrawContext c, int w, int h) {
-        aurora(c, w, h, 0.8f);
+    /** Smooth aurora curtains: soft vertical rays that flow and fade. */
+    public static void aurora(DrawContext c, int w, int h, float strength) {
+        float t = Aurora.time();
+        for (int layer = 0; layer < 2; layer++) {
+            for (int x = 0; x < w; x += 2) {
+                double u = x / (double) w;
+                double flow = Math.sin(u * 9.0 + t * 6.2832 * (layer == 0 ? 2 : 3) + layer * 1.7) * 0.5 + 0.5;
+                double flow2 = Math.sin(u * 23.0 - t * 6.2832 * 5 + layer) * 0.5 + 0.5;
+                double inten = Math.pow(flow, 1.6) * (0.55 + 0.45 * flow2);
+                if (inten < 0.05) continue;
+
+                int base = (int) (h * (0.34 + 0.05 * layer + 0.05 * Math.sin(u * 5.0 + t * 6.2832)));
+                int height = (int) (h * (0.16 + 0.30 * inten));
+                int a = Math.max(2, (int) (0x78 * strength * inten / (1 + layer * 0.5)));
+
+                int bottom = Aurora.at(0.03f + layer * 0.05f + (float) u * 0.15f, a);
+                int top = Aurora.at(0.62f + (float) u * 0.2f + layer * 0.05f, (int) (a * 0.7));
+                int clearTop = top & 0x00FFFFFF;
+                int clearBot = bottom & 0x00FFFFFF;
+
+                int y0 = base - height;
+                int y1 = base - (int) (height * 0.35);
+                int fade = Math.max(4, (int) (h * 0.05));
+                c.fillGradient(x, y0, x + 2, y1, clearTop, top);
+                c.fillGradient(x, y1, x + 2, base, top, bottom);
+                c.fillGradient(x, base, x + 2, base + fade, bottom, clearBot);
+            }
+        }
     }
 
     public static void vignette(DrawContext c, int w, int h) {
@@ -153,7 +249,9 @@ public final class Draw {
             // 4 Visual (sparkle)
             {"....X....", "....X....", "...XXX...", ".XXXXXXX.", "XXXXXXXXX", ".XXXXXXX.", "...XXX...", "....X....", "....X...."},
             // 5 Client
-            {"..XXXXX..", ".X.....X.", "X..XXX..X", "X.XXXXX.X", "X.XXXXX.X", "X.XXXXX.X", "X..XXX..X", ".X.....X.", "..XXXXX.."}
+            {"..XXXXX..", ".X.....X.", "X..XXX..X", "X.XXXXX.X", "X.XXXXX.X", "X.XXXXX.X", "X..XXX..X", ".X.....X.", "..XXXXX.."},
+            // 6 Movement (arrow)
+            {"....X....", "...XXX...", "..XXXXX..", ".XXXXXXX.", "...XXX...", "...XXX...", "...XXX...", "...XXX...", "........."}
     };
 
     public static int iconId(String category) {
@@ -163,6 +261,7 @@ public final class Draw {
             case "HUD": return 3;
             case "Visual": return 4;
             case "Client": return 5;
+            case "Movement": return 6;
             default: return 0;
         }
     }
@@ -196,7 +295,6 @@ public final class Draw {
 
     public static void pixelText(DrawContext c, String s, int x, int y, int px) {
         float t = Aurora.time();
-        // soft glow underneath
         int cx = x;
         for (char ch : s.toCharArray()) {
             String[] g = FONT.get(ch);
@@ -206,7 +304,7 @@ public final class Draw {
                         if (g[row].charAt(col) == 'X') {
                             int gx = cx + col * px;
                             int gy = y + row * px;
-                            c.fill(gx - 1, gy - 1, gx + px, gy + px, Aurora.at(t + (gx - x) * 0.0025f, 0x22));
+                            c.fill(gx - 1, gy - 1, gx + px + 1, gy + px + 1, Aurora.at(t + (gx - x) * 0.0025f, 0x1C));
                         }
                     }
                 }
@@ -223,7 +321,7 @@ public final class Draw {
                             int gx = cx + col * px;
                             int gy = y + row * px;
                             int color = Aurora.at(t + (gx - x) * 0.0025f + row * 0.012f, 255);
-                            c.fill(gx, gy, gx + px - 1, gy + px - 1, color);
+                            c.fill(gx, gy, gx + px, gy + px, color);
                         }
                     }
                 }

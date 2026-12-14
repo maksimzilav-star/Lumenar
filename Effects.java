@@ -59,7 +59,7 @@ public final class Effects {
     private static boolean wasOnGround = true;
     private static boolean fbApplied;
     private static boolean deathMarked;
-    private static final Set<Integer> GLOWING = new HashSet<>();
+    private static boolean sprintForced;
 
     private static boolean tiltSaved, fovSaved;
     private static double savedTilt, savedFov;
@@ -77,6 +77,7 @@ public final class Effects {
             }
             return ActionResult.PASS;
         });
+        ClientTickEvents.START_CLIENT_TICK.register(Effects::sprintTick);
         ClientTickEvents.END_CLIENT_TICK.register(Effects::tick);
     }
 
@@ -161,18 +162,41 @@ public final class Effects {
 
     public static void restore(MinecraftClient mc) {
         applyNoRender(mc, false);
+        Perf.restore(mc);
     }
 
     // ------------------------------------------------------------ tick
+
+    private static void sprintTick(MinecraftClient mc) {
+        if (mc.player == null) {
+            sprintForced = false;
+            return;
+        }
+        Modules.Mod m = Modules.get("AutoSprint");
+        if (m.enabled && mc.currentScreen == null) {
+            boolean forward = mc.options.forwardKey.isPressed();
+            boolean sneak = mc.options.sneakKey.isPressed() || mc.player.isSneaking();
+            boolean using = m.bool("Not while using item") && mc.player.isUsingItem();
+            if (forward && !sneak && !using) {
+                mc.options.sprintKey.setPressed(true);
+                sprintForced = true;
+                return;
+            }
+        }
+        if (sprintForced) {
+            mc.options.sprintKey.setPressed(false);
+            sprintForced = false;
+        }
+    }
 
     private static void tick(MinecraftClient mc) {
         ClientPlayerEntity p = mc.player;
         ClientWorld w = mc.world;
         Modules.sync();
+        Perf.tick(mc);
 
         if (p == null || w == null) {
             target = null;
-            GLOWING.clear();
             RINGS.clear();
             TRAIL.clear();
             TRACK.clear();
@@ -221,30 +245,6 @@ public final class Effects {
             }
         }
         if (target != null && now - targetTime > 10000) target = null;
-
-        // ---- ESP glow outline (optional)
-        Set<Integer> glowNow = new HashSet<>();
-        Modules.Mod esp = Modules.get("ESP");
-        if (esp.enabled && esp.bool("Outline glow")) {
-            double range = esp.num("Range");
-            double r2 = range * range;
-            for (Entity e : w.getEntities()) {
-                if (e == p || !(e instanceof LivingEntity)) continue;
-                boolean isPlayer = e instanceof PlayerEntity;
-                if (isPlayer ? !esp.bool("Players") : !esp.bool("Mobs")) continue;
-                if (p.squaredDistanceTo(e) > r2) continue;
-                e.setGlowing(true);
-                glowNow.add(e.getId());
-            }
-        }
-        for (Integer id : GLOWING) {
-            if (!glowNow.contains(id)) {
-                Entity e = w.getEntityById(id);
-                if (e != null) e.setGlowing(false);
-            }
-        }
-        GLOWING.clear();
-        GLOWING.addAll(glowNow);
 
         // ---- Fullbright
         if (Modules.on("Fullbright")) {

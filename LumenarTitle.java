@@ -1,5 +1,7 @@
 package dev.lumenar.gui;
 
+import dev.lumenar.module.Accounts;
+import dev.lumenar.module.Modules;
 import dev.lumenar.render.Aurora;
 import dev.lumenar.render.Draw;
 import dev.lumenar.render.Ui;
@@ -12,12 +14,12 @@ import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.text.Text;
 
-/** Lumenar main menu: aurora sky, glass card with buttons. */
+/** Lumenar main menu: aurora night sky and a frosted-glass card. */
 public class LumenarTitle extends Screen {
     public static boolean useVanilla = false;
 
-    private static final String[] LABELS = {"Singleplayer", "Multiplayer", "Options", "Quit Game"};
-    private static final int CARD_W = 236, BW = 204, BH = 26, GAP = 6;
+    private static final String[] LABELS = {"Singleplayer", "Multiplayer", "Options", "Account", "Quit Game"};
+    private static final int CARD_W = 244, BW = 210, BH = 26, GAP = 6;
 
     private int cardX, cardY, cardH, bx, by;
 
@@ -27,11 +29,11 @@ public class LumenarTitle extends Screen {
 
     @Override
     protected void init() {
-        cardH = 20 + LABELS.length * (BH + GAP) - GAP + 20;
+        cardH = 22 + LABELS.length * (BH + GAP) - GAP + 22;
         cardX = (width - CARD_W) / 2;
-        cardY = Math.max(60, height / 2 - cardH / 2 + 30);
+        cardY = Math.max(70, height / 2 - cardH / 2 + 34);
         bx = (width - BW) / 2;
-        by = cardY + 20;
+        by = cardY + 22;
     }
 
     @Override
@@ -52,37 +54,49 @@ public class LumenarTitle extends Screen {
         return height - 18;
     }
 
+    private int chipW() {
+        return textRenderer.getWidth(Accounts.current(client)) + 44;
+    }
+
     @Override
     public void render(DrawContext c, int mx, int my, float delta) {
-        Aurora.theme = dev.lumenar.module.Modules.get("Interface").idx("Theme");
+        Modules.sync();
         float t = Aurora.time();
         int accent = Aurora.at(t, 255);
 
-        c.fillGradient(0, 0, width, height, 0xFF03050F, 0xFF0B1730);
+        c.fillGradient(0, 0, width, height, 0xFF03050F, 0xFF0A1530);
         Draw.stars(c, width, height);
+        Draw.orbs(c, width, height);
         Draw.aurora(c, width, height, 1.0f);
         Draw.vignette(c, width, height);
 
         // logo
-        int px = Math.max(2, Math.min(5, (width - 40) / 42));
+        int px = Math.max(2, Math.min(4, (width - 40) / 42));
         int tw = Draw.pixelWidth("LUMENAR", px);
-        int ty = Math.max(12, cardY - 7 * px - 40);
+        int ty = Math.max(14, cardY - 7 * px - 44);
         Draw.pixelText(c, "LUMENAR", (width - tw) / 2, ty, px);
         String sub = "A U R O R A   C L I E N T";
         c.drawText(textRenderer, sub, (width - textRenderer.getWidth(sub)) / 2, ty + 7 * px + 10, Ui.DIM, false);
 
         // glass card
-        Draw.border(c, cardX, cardY, CARD_W, cardH, 10, Aurora.at(t, 0x66));
-        Draw.rrect(c, cardX, cardY, CARD_W, cardH, 10, 0xE00A0D16);
+        Draw.glass(c, cardX, cardY, CARD_W, cardH, 12, 0x90, true);
 
         for (int i = 0; i < LABELS.length; i++) {
             int y = by + i * (BH + GAP);
             boolean hov = mx >= bx && mx < bx + BW && my >= y && my < y + BH;
-            Draw.rrect(c, bx, y, BW, BH, 7, hov ? 0xFF1A2030 : 0xFF11141D);
-            if (hov) Draw.rrect(c, bx, y + 5, 3, BH - 10, 1, accent);
+            Draw.glass(c, bx, y, BW, BH, 8, hov ? 0x88 : 0x4A, false);
+            if (hov) Draw.rrect(c, bx + 1, y + 6, 3, BH - 12, 1, accent);
             int lw = textRenderer.getWidth(LABELS[i]);
             c.drawText(textRenderer, LABELS[i], bx + (BW - lw) / 2, y + 9, hov ? accent : Ui.TEXT, false);
         }
+
+        // account chip (top-left)
+        String name = Accounts.current(client);
+        int cw = chipW();
+        boolean chov = mx >= 10 && mx < 10 + cw && my >= 10 && my < 32;
+        Draw.glass(c, 10, 10, cw, 22, 8, chov ? 0x90 : 0x60, true);
+        Draw.rrect(c, 20, 18, 6, 6, 3, accent);
+        c.drawText(textRenderer, name, 32, 17, Ui.TEXT, false);
 
         String classic = "Classic menu";
         boolean ch = mx >= classicX() && mx < classicX() + textRenderer.getWidth(classic)
@@ -110,12 +124,19 @@ public class LumenarTitle extends Screen {
                         case 2:
                             client.setScreen(new OptionsScreen(this, client.options));
                             break;
+                        case 3:
+                            client.setScreen(new AccountScreen(this));
+                            break;
                         default:
                             client.scheduleStop();
                             break;
                     }
                     return true;
                 }
+            }
+            if (mx >= 10 && mx < 10 + chipW() && my >= 10 && my < 32) {
+                client.setScreen(new AccountScreen(this));
+                return true;
             }
             String classic = "Classic menu";
             if (mx >= classicX() && mx < classicX() + textRenderer.getWidth(classic)
