@@ -356,6 +356,38 @@ public final class Draw {
         FONT.put('N', new String[]{"X...X", "XX..X", "X.X.X", "X.X.X", "X..XX", "X...X", "X...X"});
         FONT.put('A', new String[]{".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"});
         FONT.put('R', new String[]{"XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"});
+        FONT.put('0', new String[]{".XXX.", "X...X", "X..XX", "X.X.X", "XX..X", "X...X", ".XXX."});
+        FONT.put('1', new String[]{"..X..", ".XX..", "..X..", "..X..", "..X..", "..X..", ".XXX."});
+        FONT.put('2', new String[]{".XXX.", "X...X", "....X", "...X.", "..X..", ".X...", "XXXXX"});
+        FONT.put('3', new String[]{".XXX.", "X...X", "....X", "..XX.", "....X", "X...X", ".XXX."});
+        FONT.put('4', new String[]{"...X.", "..XX.", ".X.X.", "X..X.", "XXXXX", "...X.", "...X."});
+        FONT.put('5', new String[]{"XXXXX", "X....", "XXXX.", "....X", "....X", "X...X", ".XXX."});
+        FONT.put('6', new String[]{"..XX.", ".X...", "X....", "XXXX.", "X...X", "X...X", ".XXX."});
+        FONT.put('7', new String[]{"XXXXX", "....X", "...X.", "..X..", ".X...", ".X...", ".X..."});
+        FONT.put('8', new String[]{".XXX.", "X...X", "X...X", ".XXX.", "X...X", "X...X", ".XXX."});
+        FONT.put('9', new String[]{".XXX.", "X...X", "X...X", ".XXXX", "....X", "...X.", ".XX.."});
+    }
+
+    /** Pixel text made of twinkling warm light bulbs. */
+    public static void pixelLights(DrawContext c, String s, int x, int y, int px, int rgb, double sec) {
+        int cx = x;
+        for (char ch : s.toCharArray()) {
+            String[] g = FONT.get(ch);
+            if (g != null) {
+                for (int row = 0; row < g.length; row++) {
+                    for (int col = 0; col < 5; col++) {
+                        if (g[row].charAt(col) == 'X') {
+                            int gx = cx + col * px, gy = y + row * px;
+                            double tw = 0.7 + 0.3 * Math.sin(sec * 4 + gx * 0.31 + gy * 0.7);
+                            int a = (int) (255 * tw);
+                            c.fill(gx, gy, gx + px - 1, gy + px - 1, (a << 24) | rgb);
+                            if (px >= 3) c.fill(gx + 1, gy + 1, gx + px - 2, gy + px - 2, (a << 24) | 0xFFF2C4);
+                        }
+                    }
+                }
+            }
+            cx += 6 * px;
+        }
     }
 
     public static int pixelWidth(String s, int px) {
