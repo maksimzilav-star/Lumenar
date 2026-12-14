@@ -1,11 +1,14 @@
 package dev.lumenar.module;
 
+import com.mojang.authlib.GameProfile;
 import dev.lumenar.config.LumenarConfig;
 import net.minecraft.client.MinecraftClient;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +19,8 @@ public final class Accounts {
     private Accounts() {}
 
     private static Object original;
+    private static final List<Field> PROFILE_FIELDS = new ArrayList<>();
+    private static final List<Object> PROFILE_ORIGINALS = new ArrayList<>();
 
     private static final String[] A = {"Frost", "Aurora", "Polar", "Lumen", "Ice", "Night", "Snow", "Star", "Nova", "Luna", "Arctic", "Silver"};
     private static final String[] B = {"Wolf", "Fox", "Owl", "Lynx", "Hawk", "Bear", "Wisp", "Spirit", "Drift", "Rune", "Flare", "Echo"};
@@ -46,7 +51,15 @@ public final class Accounts {
             Object cur = mc.getSession();
             if (original == null) original = cur;
             Class<?> sc = cur.getClass();
-            setSession(mc, sc, build(sc, nick));
+            UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + nick).getBytes(StandardCharsets.UTF_8));
+
+            Object ns = build(sc, nick, id);
+            int n = setAll(mc, sc, ns);
+            if (n == 0) return "Session field not found in this game version";
+            setProfiles(mc, id, nick);
+
+            String now = mc.getSession().getUsername();
+            if (!nick.equals(now)) return "Not applied: session is still " + now;
             remember(nick);
             return null;
         } catch (Throwable t) {
@@ -57,7 +70,10 @@ public final class Accounts {
     public static String restore(MinecraftClient mc) {
         try {
             if (original == null) return null;
-            setSession(mc, original.getClass(), original);
+            setAll(mc, original.getClass(), original);
+            for (int i = 0; i < PROFILE_FIELDS.size(); i++) {
+                put(mc, PROFILE_FIELDS.get(i), PROFILE_ORIGINALS.get(i));
+            }
             LumenarConfig.get().lastNick = "";
             LumenarConfig.save();
             return null;
@@ -76,7 +92,7 @@ public final class Accounts {
         LumenarConfig.save();
     }
 
-    private static Object build(Class<?> sc, String nick) throws Exception {
+    private static Object build(Class<?> sc, String nick, UUID id) throws Exception {
         Constructor<?> best = null;
         for (Constructor<?> c : sc.getDeclaredConstructors()) {
             if (best == null || c.getParameterCount() > best.getParameterCount()) best = c;
@@ -84,7 +100,6 @@ public final class Accounts {
         if (best == null) throw new IllegalStateException("no Session constructor");
         best.setAccessible(true);
 
-        UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + nick).getBytes(StandardCharsets.UTF_8));
         Class<?>[] pt = best.getParameterTypes();
         Object[] args = new Object[pt.length];
         int strings = 0;
@@ -114,14 +129,52 @@ public final class Accounts {
         return best.newInstance(args);
     }
 
-    private static void setSession(MinecraftClient mc, Class<?> sc, Object value) throws Exception {
+    /** Replace every Session-typed field of the client (normally exactly one). */
+    private static int setAll(MinecraftClient mc, Class<?> sc, Object value) throws Exception {
+        int n = 0;
         for (Field f : MinecraftClient.class.getDeclaredFields()) {
-            if (f.getType() == sc) {
+            if (f.getType() != sc || Modifier.isStatic(f.getModifiers())) continue;
+            put(mc, f, value);
+            n++;
+        }
+        return n;
+    }
+
+    /** Replace cached GameProfile fields too, so every part of the client agrees on the name. */
+    private static void setProfiles(MinecraftClient mc, UUID id, String nick) {
+        for (Field f : MinecraftClient.class.getDeclaredFields()) {
+            if (f.getType() != GameProfile.class || Modifier.isStatic(f.getModifiers())) continue;
+            try {
                 f.setAccessible(true);
-                f.set(mc, value);
-                return;
+                if (!PROFILE_FIELDS.contains(f)) {
+                    PROFILE_FIELDS.add(f);
+                    PROFILE_ORIGINALS.add(f.get(mc));
+                }
+                put(mc, f, new GameProfile(id, nick));
+            } catch (Throwable ignored) {
+                // not critical
             }
         }
-        throw new IllegalStateException("session field not found");
+    }
+
+    private static void put(MinecraftClient mc, Field f, Object value) throws Exception {
+        f.setAccessible(true);
+        try {
+            f.set(mc, value);
+        } catch (Throwable t) {
+            // ignore, verified below
+        }
+        if (f.get(mc) != value) {
+            unsafePut(mc, f, value);
+        }
+    }
+
+    /** Fallback for final fields: sun.misc.Unsafe via reflection. */
+    private static void unsafePut(Object target, Field f, Object value) throws Exception {
+        Field uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        uf.setAccessible(true);
+        Object unsafe = uf.get(null);
+        long off = (long) unsafe.getClass().getMethod("objectFieldOffset", Field.class).invoke(unsafe, f);
+        unsafe.getClass().getMethod("putObject", Object.class, long.class, Object.class).invoke(unsafe, target, off, value);
     }
 }

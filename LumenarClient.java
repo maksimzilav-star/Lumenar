@@ -6,6 +6,7 @@ import dev.lumenar.gui.LumenarTitle;
 import dev.lumenar.module.Accounts;
 import dev.lumenar.module.Effects;
 import dev.lumenar.module.Modules;
+import dev.lumenar.module.Zoom;
 import dev.lumenar.render.HudRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -25,7 +26,12 @@ public class LumenarClient implements ClientModInitializer {
     private static KeyBinding openMenu;
     private static KeyBinding addWaypoint;
     private static KeyBinding clearWaypoints;
+    private static KeyBinding zoomKey;
     private static boolean startApplied;
+
+    public static boolean zoomDown() {
+        return zoomKey != null && zoomKey.isPressed();
+    }
 
     @Override
     public void onInitializeClient() {
@@ -39,6 +45,9 @@ public class LumenarClient implements ClientModInitializer {
                 "key.lumenar.add_waypoint", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
         clearWaypoints = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.lumenar.clear_waypoints", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
+
+        zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.lumenar.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!startApplied) {
@@ -67,6 +76,7 @@ public class LumenarClient implements ClientModInitializer {
         Effects.init();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             Effects.restore(client);
+            Zoom.restore(client);
             Modules.save();
         });
 

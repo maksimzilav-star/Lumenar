@@ -80,7 +80,7 @@ public class AccountScreen extends Screen {
         c.fillGradient(0, 0, width, height, 0xFF03050F, 0xFF0A1530);
         Draw.stars(c, width, height);
         Draw.orbs(c, width, height);
-        Draw.aurora(c, width, height, 0.9f);
+        Draw.aurora(c, width, height, 0.9f, 4);
         Draw.vignette(c, width, height);
 
         Draw.glass(c, cx, cy, CARD_W, CARD_H, 12, 0x98, true);
@@ -106,7 +106,8 @@ public class AccountScreen extends Screen {
         button(c, mx, my, Kind.ORIGINAL, "Original", cx + 20 + (bw + 6) * 2, by, bw, 22, false);
 
         if (!status.isEmpty()) {
-            c.drawText(textRenderer, status, cx + 20, cy + 142, statusOk ? accent : 0xFFFF7A7A, false);
+            String shown = textRenderer.trimToWidth(status, CARD_W - 40);
+            c.drawText(textRenderer, shown, cx + 20, cy + 142, statusOk ? accent : 0xFFFF7A7A, false);
         }
 
         c.drawText(textRenderer, "Recent", cx + 20, cy + 160, Ui.DIM, false);
@@ -130,6 +131,8 @@ public class AccountScreen extends Screen {
             c.drawText(textRenderer, "Nothing yet - apply a nickname to save it here.", cx + 20, ry + 4, Ui.DIM, false);
         }
 
+        String note = "Works on servers without license check (offline-mode).";
+        c.drawText(textRenderer, textRenderer.trimToWidth(note, CARD_W - 40), cx + 20, cy + CARD_H - 56, Ui.DIM, false);
         button(c, mx, my, Kind.DONE, "Done", cx + (CARD_W - 120) / 2, cy + CARD_H - 38, 120, 24, false);
 
         field.render(c, mx, my, delta);

@@ -2,5 +2,6 @@
   "key.lumenar.open_menu": "Open Lumenar menu",
   "key.lumenar.add_waypoint": "Add waypoint here",
   "key.lumenar.clear_waypoints": "Clear all waypoints",
-  "key.category.lumenar.main": "Lumenar"
+  "key.category.lumenar.main": "Lumenar",
+  "key.lumenar.zoom": "Zoom (hold)"
 }

@@ -2,5 +2,6 @@
   "key.lumenar.open_menu": "Открыть меню Lumenar",
   "key.lumenar.add_waypoint": "Поставить метку здесь",
   "key.lumenar.clear_waypoints": "Удалить все метки",
-  "key.category.lumenar.main": "Lumenar"
+  "key.category.lumenar.main": "Lumenar",
+  "key.lumenar.zoom": "Зум (удерживать)"
 }

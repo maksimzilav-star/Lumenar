@@ -86,7 +86,19 @@ public class LumenarScreen extends Screen {
 
     // ------------------------------------------------------------ layout
 
+    private final java.util.Map<String, List<String>> wrapCache = new java.util.HashMap<>();
+
     private List<String> wrap(String text, int maxW) {
+        String key = maxW + "|" + text;
+        List<String> cached = wrapCache.get(key);
+        if (cached == null) {
+            cached = wrapRaw(text, maxW);
+            wrapCache.put(key, cached);
+        }
+        return cached;
+    }
+
+    private List<String> wrapRaw(String text, int maxW) {
         List<String> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         for (String word : text.split(" ")) {
@@ -172,7 +184,7 @@ public class LumenarScreen extends Screen {
 
         ctx.fill(0, 0, width, height, 0x80050810);
         Draw.orbs(ctx, width, height);
-        Draw.aurora(ctx, width, height, 0.5f);
+        Draw.aurora(ctx, width, height, 0.5f, 6);
 
         // glass panel + glass sidebar
         Draw.glass(ctx, px, py, pw, ph, 12, 0xA8, true);

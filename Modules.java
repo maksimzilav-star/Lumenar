@@ -2,6 +2,7 @@ package dev.lumenar.module;
 
 import dev.lumenar.config.LumenarConfig;
 import dev.lumenar.render.Aurora;
+import dev.lumenar.render.Draw;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -142,6 +143,8 @@ public final class Modules {
         mod("Crosshair", "Render", "Custom crosshair with attack indicator.", true)
                 .slider("Size", 2, 10, 1, 5).slider("Gap", 0, 8, 1, 2)
                 .bool("Dot", false).bool("Attack indicator", true);
+        mod("Zoom", "Render", "Hold the zoom key (C) to look closer. Smooth in and out.", true)
+                .slider("FOV", 30, 60, 5, 30).bool("Smooth", true);
         mod("NoRender", "Render", "Removes camera shake on damage and sprint zoom.", false)
                 .bool("No hurt cam", true).bool("No FOV effects", true);
 
@@ -164,6 +167,8 @@ public final class Modules {
                 .choice("Mode", 0, "Ribbon", "Line").slider("Length", 10, 60, 5, 30);
         mod("JumpCircles", "Visual", "Expanding circle under your feet on every jump.", false)
                 .slider("Radius", 1, 4, 0.5f, 2f);
+        mod("CustomSky", "Visual", "Sunset, dusk, space or aurora mood over the sky (color overlay).", false)
+                .choice("Style", 0, "Sunset", "Dusk", "Space", "Aurora").slider("Intensity", 10, 100, 5, 55);
         mod("ChinaHat", "Visual", "Light hat or halo above your head.", false)
                 .choice("Shape", 0, "Hat", "Halo").bool("Third person only", true);
 
@@ -172,6 +177,7 @@ public final class Modules {
                 .choice("Preset", 0, "Balanced", "Fast", "Ultra");
         mod("Interface", "Client", "Theme and look of the whole client.", true)
                 .swatch("Theme", 0).slider("HUD opacity", 20, 100, 5, 55)
+                .choice("Effects quality", 1, "Low", "Medium", "High")
                 .bool("Custom main menu", true);
     }
 
@@ -186,7 +192,10 @@ public final class Modules {
 
     public static void sync() {
         Mod ui = MAP.get("Interface");
-        if (ui != null) Aurora.theme = ui.idx("Theme");
+        if (ui != null) {
+            Aurora.theme = ui.idx("Theme");
+            Draw.lowGlass = ui.idx("Effects quality") == 0;
+        }
     }
 
     public static void load() {

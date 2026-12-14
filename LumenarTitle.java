@@ -67,7 +67,7 @@ public class LumenarTitle extends Screen {
         c.fillGradient(0, 0, width, height, 0xFF03050F, 0xFF0A1530);
         Draw.stars(c, width, height);
         Draw.orbs(c, width, height);
-        Draw.aurora(c, width, height, 1.0f);
+        Draw.aurora(c, width, height, 1.0f, 4);
         Draw.vignette(c, width, height);
 
         // logo

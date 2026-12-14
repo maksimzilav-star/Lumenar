@@ -1,8 +1,10 @@
 package dev.lumenar.render;
 
+import dev.lumenar.LumenarClient;
 import dev.lumenar.config.LumenarConfig;
 import dev.lumenar.module.Effects;
 import dev.lumenar.module.Modules;
+import dev.lumenar.module.Zoom;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -36,6 +38,8 @@ public final class HudRenderer {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
 
+        Zoom.update(mc, LumenarClient.zoomDown());
+
         TextRenderer tr = mc.textRenderer;
         pollClicks(mc);
         int sw = ctx.getScaledWindowWidth();
@@ -44,6 +48,7 @@ public final class HudRenderer {
         Modules.Mod nr = Modules.get("NoRender");
         if (nr.enabled && nr.bool("No hurt cam")) mc.player.hurtTime = 0;
 
+        Atmosphere.render(ctx, sw, sh);
         WorldOverlay.render(ctx, mc, sw, sh);
 
         float t = Aurora.time();

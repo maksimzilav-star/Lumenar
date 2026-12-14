@@ -10,20 +10,29 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/** 3D things drawn through our own projection: hitboxes, rings, trails, markers. */
+/**
+ * 3D things drawn through our own projection: hitboxes, rings, trails, markers.
+ * Everything here is budgeted per frame, so effects can never tank your FPS.
+ */
 public final class WorldOverlay {
     private WorldOverlay() {}
 
     private static DrawContext C;
     private static int SW, SH;
     private static TextRenderer TR;
+    /** 0 = low, 1 = medium, 2 = high */
+    private static int Q = 1;
+    private static int frame;
 
     private static final double[] A = new double[3], B = new double[3];
     private static final double[] PA = new double[3], PB = new double[3];
     private static final double[] POS = new double[3];
+    private static final Map<Integer, Boolean> SEEN = new HashMap<>();
 
     public static void render(DrawContext c, MinecraftClient mc, int sw, int sh) {
         if (mc.player == null || mc.world == null) return;
@@ -32,8 +41,15 @@ public final class WorldOverlay {
         SW = sw;
         SH = sh;
         TR = mc.textRenderer;
-        long now = System.currentTimeMillis();
+        frame++;
 
+        Modules.Mod ui = Modules.get("Interface");
+        Q = ui == null ? 1 : ui.idx("Effects quality");
+        int budget = Q == 0 ? 600 : Q == 1 ? 1500 : 3200;
+        if (mc.getCurrentFps() < 40) budget /= 2;   // automatic degrade when the game is already slow
+        Draw.budget = budget;
+
+        long now = System.currentTimeMillis();
         if (Modules.on("Hitboxes")) hitboxes(mc);
         if (Modules.on("TargetESP")) targetEsp(mc, now);
         if (Modules.on("JumpCircles")) jumpCircles(now);
@@ -45,8 +61,8 @@ public final class WorldOverlay {
 
     // ------------------------------------------------------------ primitives
 
-    /** 3D segment. Lines with thickness >= 2 get a soft neon glow underneath. */
     private static void seg(double x1, double y1, double z1, double x2, double y2, double z2, int color, int thick) {
+        if (Draw.budget <= 0) return;
         Proj.cam(x1, y1, z1, A);
         Proj.cam(x2, y2, z2, B);
         double near = 0.05;
@@ -64,9 +80,9 @@ public final class WorldOverlay {
         }
         if (!Proj.screen(A[0], A[1], A[2], PA) || !Proj.screen(B[0], B[1], B[2], PB)) return;
         int ax = (int) PA[0], ay = (int) PA[1], bx = (int) PB[0], by = (int) PB[1];
-        if (thick >= 2) {
+        if (thick >= 2 && Q == 2 && Draw.budget > 1500) {
             int glow = Aurora.withAlpha(color, ((color >>> 24) & 255) / 5);
-            Draw.line(C, ax - 1, ay - 1, bx - 1, by - 1, glow, thick + 2, SW, SH);
+            Draw.line(C, ax, ay - 1, bx, by - 1, glow, thick + 2, SW, SH);
         }
         Draw.line(C, ax, ay, bx, by, color, thick, SW, SH);
     }
@@ -87,7 +103,12 @@ public final class WorldOverlay {
         seg(x0, y0, z1, x0, y1, z1, color, thick);
     }
 
+    private static int segs(int base) {
+        return Q == 0 ? Math.max(10, base / 2) : Q == 1 ? Math.max(12, base * 2 / 3) : base;
+    }
+
     private static void ring(double cx, double y, double cz, double r, int color, int thick, int n) {
+        n = segs(n);
         double px = cx + r, pz = cz;
         for (int i = 1; i <= n; i++) {
             double a = i * Math.PI * 2 / n;
@@ -109,14 +130,23 @@ public final class WorldOverlay {
         Modules.Mod m = Modules.get("Hitboxes");
         double range = m.num("Range");
         float t = Aurora.time();
+        int cap = Q == 0 ? 4 : Q == 1 ? 8 : 14;
+        if (SEEN.size() > 300) SEEN.clear();
         int count = 0;
         for (Entity e : mc.world.getEntities()) {
             if (e == mc.player || !(e instanceof LivingEntity)) continue;
             boolean isPlayer = e instanceof PlayerEntity;
             if (isPlayer ? !m.bool("Players") : !m.bool("Mobs")) continue;
             if (mc.player.distanceTo(e) > range) continue;
-            if (!mc.player.canSee(e)) continue;
-            if (++count > 20) break;
+
+            // line-of-sight check is expensive: refresh only every few frames
+            Boolean vis = SEEN.get(e.getId());
+            if (vis == null || frame % 6 == 0) {
+                vis = mc.player.canSee(e);
+                SEEN.put(e.getId(), vis);
+            }
+            if (!vis) continue;
+            if (++count > cap) break;
 
             Effects.lerp(e, POS);
             double hw = e.getWidth() / 2.0, h = e.getHeight();
@@ -153,26 +183,28 @@ public final class WorldOverlay {
         float ct = Aurora.time();
 
         if (m.idx("Style") == 0) {
-            for (int k = 0; k < 6; k++) {
-                double ph = time * 2.0 - k * 0.2;
+            int rings = Q == 0 ? 2 : Q == 1 ? 3 : 5;
+            for (int k = 0; k < rings; k++) {
+                double ph = time * 2.0 - k * 0.22;
                 double yy = y + h * (0.5 + 0.5 * Math.sin(ph));
-                int a = k == 0 ? 255 : Math.max(20, 180 - k * 36);
-                ring(x, yy, z, r, Aurora.at(ct + k * 0.05f, a), k < 2 ? 2 : 1, 32);
+                int a = k == 0 ? 255 : Math.max(24, 170 - k * 40);
+                ring(x, yy, z, r, Aurora.at(ct + k * 0.05f, a), k == 0 ? 2 : 1, 28);
             }
         } else {
+            int tail = Q == 0 ? 7 : Q == 1 ? 11 : 15;
             for (int k = 0; k < 3; k++) {
                 double a0 = time * 3.0 + k * Math.PI * 2 / 3;
-                for (int s = 0; s < 16; s++) {
-                    double a1 = a0 - s * 0.09, a2 = a0 - (s + 1) * 0.09;
+                for (int s = 0; s < tail; s++) {
+                    double a1 = a0 - s * 0.1, a2 = a0 - (s + 1) * 0.1;
                     double y1 = y + h * (0.5 + 0.38 * Math.sin(a1 * 1.3));
                     double y2 = y + h * (0.5 + 0.38 * Math.sin(a2 * 1.3));
-                    int alpha = (int) (255 * (1 - s / 16.0));
+                    int alpha = (int) (255 * (1 - s / (double) tail));
                     seg(x + Math.cos(a1) * r, y1, z + Math.sin(a1) * r,
                             x + Math.cos(a2) * r, y2, z + Math.sin(a2) * r,
-                            Aurora.at(ct + k * 0.1f, alpha), s < 6 ? 2 : 1);
+                            Aurora.at(ct + k * 0.1f, alpha), s < 4 ? 2 : 1);
                 }
                 double hy = y + h * (0.5 + 0.38 * Math.sin(a0 * 1.3));
-                orbAt(x + Math.cos(a0) * r, hy, z + Math.sin(a0) * r, Aurora.at(ct + k * 0.1f, 255) & 0xFFFFFF, 160, 7);
+                orbAt(x + Math.cos(a0) * r, hy, z + Math.sin(a0) * r, Aurora.at(ct + k * 0.1f, 255) & 0xFFFFFF, 150, 7);
             }
         }
     }
@@ -190,26 +222,27 @@ public final class WorldOverlay {
             double radius = R * eased;
             int alpha = (int) (255 * Math.pow(1 - age, 1.5));
             ring(g[0], g[1], g[2], radius, Aurora.at(t, alpha), 2, 36);
-            ring(g[0], g[1], g[2], radius * 0.72, Aurora.at(t + 0.2f, alpha / 2), 1, 30);
-            ring(g[0], g[1], g[2], radius * 0.45, Aurora.at(t + 0.4f, alpha / 3), 1, 24);
+            if (Q >= 1) ring(g[0], g[1], g[2], radius * 0.72, Aurora.at(t + 0.2f, alpha / 2), 1, 30);
+            if (Q >= 2) ring(g[0], g[1], g[2], radius * 0.45, Aurora.at(t + 0.4f, alpha / 3), 1, 24);
         }
     }
 
     private static void trails(long now) {
         Modules.Mod m = Modules.get("Trails");
-        boolean ribbon = m.idx("Mode") == 0;
+        boolean ribbon = m.idx("Mode") == 0 && Q >= 1;
         double maxAge = m.num("Length") * 50.0;
         float t = Aurora.time();
         List<double[]> pts = Effects.TRAIL;
-        for (int i = 1; i < pts.size(); i++) {
-            double[] a = pts.get(i - 1), b = pts.get(i);
+        int stride = Q == 0 ? 2 : 1;
+        for (int i = stride; i < pts.size(); i += stride) {
+            double[] a = pts.get(i - stride), b = pts.get(i);
             double life = 1.0 - (now - b[3]) / maxAge;
             if (life <= 0) continue;
             int col = Aurora.at(t + i * 0.01f, (int) (235 * life));
             seg(a[0], a[1] + 0.08, a[2], b[0], b[1] + 0.08, b[2], col, 2);
             if (ribbon) {
                 seg(a[0], a[1] + 0.9, a[2], b[0], b[1] + 0.9, b[2], Aurora.withAlpha(col, (int) (170 * life)), 1);
-                if (i % 2 == 0) {
+                if (Q >= 2 && i % 2 == 0) {
                     seg(b[0], b[1] + 0.08, b[2], b[0], b[1] + 0.9, b[2], Aurora.withAlpha(col, (int) (90 * life)), 1);
                 }
             }
@@ -229,16 +262,17 @@ public final class WorldOverlay {
         if (m.idx("Shape") == 0) {
             double apex = head + 0.42, base = head + 0.04, rad = 0.66;
             ring(x, base, z, rad, Aurora.at(t, 235), 2, 40);
-            ring(x, base + (apex - base) * 0.5, z, rad * 0.5, Aurora.at(t + 0.15f, 130), 1, 28);
-            for (int i = 0; i < 24; i++) {
-                double a = i * Math.PI * 2 / 24;
+            if (Q >= 1) ring(x, base + (apex - base) * 0.5, z, rad * 0.5, Aurora.at(t + 0.15f, 130), 1, 28);
+            int spokes = Q == 0 ? 8 : Q == 1 ? 12 : 20;
+            for (int i = 0; i < spokes; i++) {
+                double a = i * Math.PI * 2 / spokes;
                 seg(x, apex, z, x + Math.cos(a) * rad, base, z + Math.sin(a) * rad,
                         Aurora.at(t + i * 0.02f, 120), 1);
             }
-            orbAt(x, apex, z, Aurora.at(t, 255) & 0xFFFFFF, 120, 6);
+            if (Q >= 1) orbAt(x, apex, z, Aurora.at(t, 255) & 0xFFFFFF, 110, 6);
         } else {
             ring(x, head + 0.28, z, 0.36, Aurora.at(t, 255), 2, 36);
-            ring(x, head + 0.28, z, 0.30, Aurora.at(t + 0.2f, 130), 1, 30);
+            if (Q >= 1) ring(x, head + 0.28, z, 0.30, Aurora.at(t + 0.2f, 130), 1, 30);
         }
     }
 
@@ -255,12 +289,12 @@ public final class WorldOverlay {
 
         for (LumenarConfig.Waypoint wp : wps) {
             if (!dim.equals(wp.dim)) continue;
-            seg(wp.x, wp.y, wp.z, wp.x, wp.y + 50, wp.z, Aurora.at(t, 110), 2);
+            seg(wp.x, wp.y, wp.z, wp.x, wp.y + 50, wp.z, Aurora.at(t, 110), 1);
             if (!Proj.project(wp.x, wp.y + 1.6, wp.z, PA)) continue;
             int sx = (int) PA[0], sy = (int) PA[1];
             if (sx < -40 || sx > SW + 40 || sy < -40 || sy > SH + 40) continue;
 
-            Draw.orb(C, sx, sy, 9, Aurora.at(t, 255) & 0xFFFFFF, 90);
+            if (Q >= 1) Draw.orb(C, sx, sy, 9, Aurora.at(t, 255) & 0xFFFFFF, 90);
             Draw.diamond(C, sx, sy, 5, 0xFF000000);
             Draw.diamond(C, sx, sy, 4, Aurora.at(t, 255));
             String label = wp.name;

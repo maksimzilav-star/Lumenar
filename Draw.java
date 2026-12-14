@@ -9,6 +9,11 @@ import java.util.Map;
 public final class Draw {
     private Draw() {}
 
+    /** Max number of fill calls world lines may use this frame (reset by WorldOverlay). */
+    public static int budget = 3000;
+    /** Cheaper glass (no shadow / soft corners) on low quality. */
+    public static boolean lowGlass = false;
+
     // ------------------------------------------------------------ colors
 
     private static int lerpArgb(int a, int b, float f) {
@@ -73,8 +78,9 @@ public final class Draw {
     public static void glass(DrawContext c, int x, int y, int w, int h, int r, int alpha, boolean shadow) {
         if (w <= 4 || h <= 4) return;
         r = Math.min(r, Math.min(w, h) / 2);
-        if (shadow) {
-            for (int i = 3; i >= 1; i--) rrect(c, x - i, y - i + 3, w + 2 * i, h + 2 * i, r + i, 0x0A000000);
+        if (shadow && !lowGlass) {
+            rrect(c, x - 2, y + 1, w + 4, h + 4, r + 2, 0x0C000000);
+            rrect(c, x - 1, y + 1, w + 2, h + 2, r + 1, 0x12000000);
         }
         int aTop = Math.min(255, alpha + 0x1A);
         int topC = (aTop << 24) | 0x2B3552;
@@ -100,6 +106,7 @@ public final class Draw {
         c.fillGradient(x, y + r, x + 1, y + h - r, rimMid, rimBot);
         c.fillGradient(x + w - 1, y + r, x + w, y + h - r, rimMid, rimBot);
         for (int i = 0; i < r; i++) {
+            if (lowGlass && i != 0) continue;
             int ins = inset(i, h, r);
             int col = i == 0 ? rimTop : rimMid;
             if (i == 0) {
@@ -146,30 +153,88 @@ public final class Draw {
         }
     }
 
-    /** Soft glowing orb (stacked translucent circles). */
+    /** Soft glowing orb: a few translucent bands per layer (cheap). */
     public static void orb(DrawContext c, int cx, int cy, int r, int rgb, int alpha) {
-        for (int i = 0; i < 5; i++) {
-            float k = i / 5f;
-            int rr = (int) (r * (1 - k * 0.8f));
-            if (rr < 1) break;
-            rrect(c, cx - rr, cy - rr, rr * 2, rr * 2, rr, ((alpha / 5) << 24) | (rgb & 0xFFFFFF));
+        int layers = lowGlass ? 2 : 4;
+        for (int i = 0; i < layers; i++) {
+            float k = i / (float) layers;
+            int rr = (int) (r * (1 - k * 0.75f));
+            if (rr < 2) break;
+            int step = Math.max(1, rr / 10);
+            int col = ((alpha / layers) << 24) | (rgb & 0xFFFFFF);
+            for (int dy = -rr; dy < rr; dy += step) {
+                double yc = dy + step / 2.0;
+                int half = (int) Math.sqrt(Math.max(0, rr * rr - yc * yc));
+                if (half > 0) c.fill(cx - half, cy + dy, cx + half, cy + dy + step, col);
+            }
         }
     }
 
+    /**
+     * Line drawn as long horizontal/vertical runs instead of one quad per pixel.
+     * Shallow lines cost about |dy| fills instead of |dx|.
+     */
     public static void line(DrawContext c, int x1, int y1, int x2, int y2, int color, int thick, int sw, int sh) {
-        if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 > sw && x2 > sw) || (y1 > sh && y2 > sh)) return;
+        if (budget <= 0) return;
+        if ((x1 < -2 && x2 < -2) || (y1 < -2 && y2 < -2) || (x1 > sw + 2 && x2 > sw + 2) || (y1 > sh + 2 && y2 > sh + 2)) return;
         int dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
-        int n = Math.min(Math.max(dx, dy), 6000);
-        if (n == 0) {
+        if (dx == 0 && dy == 0) {
             c.fill(x1, y1, x1 + thick, y1 + thick, color);
+            budget--;
             return;
         }
-        double sx = (x2 - x1) / (double) n, sy = (y2 - y1) / (double) n;
-        for (int i = 0; i <= n; i++) {
-            int x = (int) Math.round(x1 + sx * i);
-            int y = (int) Math.round(y1 + sy * i);
-            if (x < -1 || y < -1 || x > sw || y > sh) continue;
-            c.fill(x, y, x + thick, y + thick, color);
+        if (dx >= dy) {
+            if (x1 > x2) {
+                int tx = x1; x1 = x2; x2 = tx;
+                int ty = y1; y1 = y2; y2 = ty;
+            }
+            double slope = (y2 - y1) / (double) (x2 - x1);
+            int from = Math.max(x1, -2), to = Math.min(x2, sw + 2);
+            if (from > to) return;
+            int runStart = from;
+            int runY = (int) Math.round(y1 + (from - x1) * slope);
+            for (int x = from + 1; x <= to; x++) {
+                int y = (int) Math.round(y1 + (x - x1) * slope);
+                if (y != runY) {
+                    if (runY >= -thick && runY <= sh) {
+                        c.fill(runStart, runY, x, runY + thick, color);
+                        budget--;
+                        if (budget <= 0) return;
+                    }
+                    runStart = x;
+                    runY = y;
+                }
+            }
+            if (runY >= -thick && runY <= sh) {
+                c.fill(runStart, runY, to + 1, runY + thick, color);
+                budget--;
+            }
+        } else {
+            if (y1 > y2) {
+                int tx = x1; x1 = x2; x2 = tx;
+                int ty = y1; y1 = y2; y2 = ty;
+            }
+            double slope = (x2 - x1) / (double) (y2 - y1);
+            int from = Math.max(y1, -2), to = Math.min(y2, sh + 2);
+            if (from > to) return;
+            int runStart = from;
+            int runX = (int) Math.round(x1 + (from - y1) * slope);
+            for (int y = from + 1; y <= to; y++) {
+                int x = (int) Math.round(x1 + (y - y1) * slope);
+                if (x != runX) {
+                    if (runX >= -thick && runX <= sw) {
+                        c.fill(runX, runStart, runX + thick, y, color);
+                        budget--;
+                        if (budget <= 0) return;
+                    }
+                    runStart = y;
+                    runX = x;
+                }
+            }
+            if (runX >= -thick && runX <= sw) {
+                c.fill(runX, runStart, runX + thick, to + 1, color);
+                budget--;
+            }
         }
     }
 
@@ -203,9 +268,13 @@ public final class Draw {
 
     /** Smooth aurora curtains: soft vertical rays that flow and fade. */
     public static void aurora(DrawContext c, int w, int h, float strength) {
+        aurora(c, w, h, strength, 4);
+    }
+
+    public static void aurora(DrawContext c, int w, int h, float strength, int step) {
         float t = Aurora.time();
         for (int layer = 0; layer < 2; layer++) {
-            for (int x = 0; x < w; x += 2) {
+            for (int x = 0; x < w; x += step) {
                 double u = x / (double) w;
                 double flow = Math.sin(u * 9.0 + t * 6.2832 * (layer == 0 ? 2 : 3) + layer * 1.7) * 0.5 + 0.5;
                 double flow2 = Math.sin(u * 23.0 - t * 6.2832 * 5 + layer) * 0.5 + 0.5;
@@ -224,9 +293,9 @@ public final class Draw {
                 int y0 = base - height;
                 int y1 = base - (int) (height * 0.35);
                 int fade = Math.max(4, (int) (h * 0.05));
-                c.fillGradient(x, y0, x + 2, y1, clearTop, top);
-                c.fillGradient(x, y1, x + 2, base, top, bottom);
-                c.fillGradient(x, base, x + 2, base + fade, bottom, clearBot);
+                c.fillGradient(x, y0, x + step, y1, clearTop, top);
+                c.fillGradient(x, y1, x + step, base, top, bottom);
+                c.fillGradient(x, base, x + step, base + fade, bottom, clearBot);
             }
         }
     }
